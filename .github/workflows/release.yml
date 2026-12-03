@@ -95,11 +95,10 @@ jobs:
           # v2 only accepts the token through this input, not the GITHUB_TOKEN env var.
           github-token: ${{ steps.app.outputs.token || secrets.GITHUB_TOKEN }}
         env:
+          # Publishing authenticates with npm trusted publishing (OIDC, via the
+          # id-token permission above). No npm token is stored in this repo;
+          # don't add one back as a fallback.
           NPM_CONFIG_PROVENANCE: true
-          # Fallback for classic token auth — only needed if OIDC trusted
-          # publishing is NOT configured for @tmrp/env on npmjs.com, or the
-          # runner's npm is < 11.5.1. Add NPM_TOKEN as a repo secret to use it.
-          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
 
       # Changesets can publish successfully while its locally created tag never
       # reaches GitHub. Reconcile the tag and release on every successful run.

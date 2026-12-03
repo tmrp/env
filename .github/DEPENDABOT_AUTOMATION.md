@@ -22,10 +22,17 @@ limited to this repository. Never use an administrator PAT for this automation.
 Without the App configuration the automation cannot write or merge; ordinary
 manual releases continue using `GITHUB_TOKEN`.
 
-Enable the dependency graph for Dependency Review. npm trusted publishing (or
-the existing `NPM_TOKEN` fallback) must remain configured for `release.yml`.
-Repository auto-merge does **not** need to be enabled. Existing branch rules and
-required reviews are respected; do not add a bypass for the App.
+Enable the dependency graph for Dependency Review. npm trusted publishing must
+remain configured for `release.yml`; it is the only publishing credential, and
+no npm token is stored in the repository. Repository auto-merge does **not**
+need to be enabled. Existing branch rules and required reviews are respected; do
+not add a bypass for the App.
+
+The **Protect main** ruleset blocks force pushes and deletion of `main` and
+requires the **Build And Validate** (CI) and **Vulnerability review**
+(Dependency Safety) checks from GitHub Actions. **Dependency policy** is
+deliberately not required, so a maintainer can still merge a Dependabot PR it
+routed to manual review.
 
 ## Sequence
 
@@ -54,16 +61,22 @@ required reviews are respected; do not add a bypass for the App.
 
 ## Security policy and manual review
 
-All known vulnerability severities fail the full pnpm audit and Dependency
-Review. All new resolved versions, including transitives, must be at least **14
-days old**, match their registry SHA-512 integrity, and have a valid npm ECDSA
-registry signature. Registry URLs must be public npm. Changes in publisher or
-lifecycle scripts, new transitive package names, major/downgraded transitive
-versions, prereleases, aliases, git/URL sources, missing metadata, or changed
-existing lockfile package records require manual review. Scanning errors fail
-closed. The safety job never installs candidate dependencies or runs their
-lifecycle scripts. PR CI has read-only permissions; it has no publishing or App
-credentials.
+Every PR, including manual and fork PRs, fails if it introduces a known
+vulnerability of any severity. Dependency Review and a `pnpm audit` of the
+candidate lockfile, compared with the base lockfile, both check this. Advisories
+that are already on main don't block unrelated PRs: the daily **Security Audit**
+workflow tracks them in one issue, comments when a new one appears, and closes
+the issue once main is clean.
+
+For Dependabot PRs, all new resolved versions, including transitives, must be at
+least **14 days old**, match their registry SHA-512 integrity, and have a valid
+npm ECDSA registry signature. Registry URLs must be public npm. Changes in
+publisher or lifecycle scripts, new transitive package names, major/downgraded
+transitive versions, prereleases, aliases, git/URL sources, missing metadata, or
+changed existing lockfile package records require manual review. Scanning errors
+fail closed. The safety jobs never install candidate dependencies or run their
+lifecycle scripts; the audit reads each lockfile alone in an empty directory. PR
+CI has read-only permissions; it has no publishing or App credentials.
 
 These checks reduce risk; signatures prove registry integrity, not that code is
 benign. An established publisher can still ship malicious code. This policy does

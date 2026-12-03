@@ -12,8 +12,10 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  # Gates the Dependabot automation: only minor/patch updates that pass these
+  # checks are merged without a human.
   policy:
-    name: Dependency policy and vulnerability review
+    name: Dependency policy
     if:
       github.event.pull_request.user.login == 'dependabot[bot]' &&
       github.event.pull_request.head.repo.full_name == github.repository
@@ -55,9 +57,42 @@ jobs:
         run:
           node trusted/.github/scripts/dependency-policy.cjs trusted candidate
 
-      - name: Reject known vulnerabilities at any severity
-        working-directory: candidate
-        run: pnpm audit --audit-level low
+  # Runs on every PR, including manual dependency changes and forks. It fails
+  # only on advisories the PR introduces; advisories already on main are
+  # tracked by the Security Audit workflow instead of blocking unrelated PRs.
+  vulnerabilities:
+    name: Vulnerability review
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout trusted policy
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          ref: ${{ github.event.pull_request.base.sha }}
+          path: trusted
+          persist-credentials: false
+
+      - name: Checkout candidate as data
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          path: candidate
+          persist-credentials: false
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@0977fd99725f1db4007ccb2928dbb4e90d06cc86 # v6
+        with:
+          version: 10
+
+      - name: Setup Node
+        uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version-file: trusted/.nvmrc
+
+      # Audits each lockfile alone in an empty directory; nothing is installed.
+      - name: Reject vulnerabilities introduced by this PR
+        run:
+          node trusted/.github/scripts/vulnerability-audit.cjs trusted candidate
 
       - name: Review newly introduced vulnerabilities
         uses: actions/dependency-review-action@a1d282b36b6f3519aa1f3fc636f609c47dddb294 # v5.0.0
