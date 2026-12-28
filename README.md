@@ -631,7 +631,7 @@ This repository uses pnpm and TypeScript.
 
 ### Requirements
 
-- Node.js 24.x
+- Node.js 26.x (current LTS)
 - pnpm
 
 The repository includes `.nvmrc` and `.npmrc` files for local Node version

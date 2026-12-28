@@ -61,3 +61,41 @@ jobs:
 
       - name: Runtime Smoke Tests
         run: pnpm test:runtime
+
+  # Everything else runs on the .nvmrc version. This keeps the package working on
+  # the oldest Node that `engines` in package.json promises; keep the two in step.
+  # It is a separate job because the main ruleset requires "Build And Validate"
+  # by name, which a version matrix would change.
+  minimum-node:
+    name: Node 24 Support
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@0977fd99725f1db4007ccb2928dbb4e90d06cc86 # v6
+        with:
+          version: 10
+
+      - name: Setup Node
+        uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          cache: pnpm
+          node-version: 24.21.0
+
+      - name: Install Dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Unit Tests
+        run: pnpm test
+
+      - name: Build Package
+        run: pnpm build
+
+      - name: Node Smoke Test
+        run: pnpm test:runtime:node
