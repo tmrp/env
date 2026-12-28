@@ -44,6 +44,8 @@ env.PORT; //    number  ✅ validated at startup
 - [Runtime Usage](#runtime-usage)
 - [Defining Schemas](#defining-schemas)
 - [Other Validators](#other-validators)
+- [Presets](#presets)
+- [Sharing Variables Between Packages](#sharing-variables-between-packages)
 - [Required Values](#required-values)
 - [Empty Strings](#empty-strings)
 - [Skipping Validation](#skipping-validation)
@@ -69,6 +71,8 @@ env.PORT; //    number  ✅ validated at startup
   known global env records.
 - 🔌 Validate explicit env records for edge runtimes, serverless bindings,
   browser config, and `import.meta.env`.
+- 📦 Use presets for Vercel, Netlify and other platforms, and share variables
+  between packages.
 - 🎯 Use runtime-specific entry points when you know the target runtime.
 
 ## Installation
@@ -489,6 +493,93 @@ const env = createEnv({
 env.PORT; // number
 ```
 
+## Presets
+
+`@tmrp/env/presets` has schemas for the variables that platforms set for you.
+Spread them into your own:
+
+```ts
+import { createEnv } from "@tmrp/env";
+import { vercel } from "@tmrp/env/presets";
+import * as z from "zod";
+
+export const env = createEnv({
+  ...vercel,
+  DATABASE_URL: z.url(),
+});
+
+env.VERCEL_GIT_COMMIT_SHA; // string | undefined
+env.VERCEL; // boolean | undefined
+```
+
+| Preset    | Variables                                                                                                           |
+| --------- | ------------------------------------------------------------------------------------------------------------------- |
+| `coolify` | [Coolify](https://coolify.io/docs/applications/configuration/environment-variables)                                 |
+| `fly`     | [Fly.io Machines](https://fly.io/docs/machines/runtime-environment/)                                                |
+| `netlify` | [Netlify builds](https://docs.netlify.com/build/configure-builds/environment-variables/#read-only-variables)        |
+| `railway` | [Railway](https://docs.railway.com/variables/reference#railway-provided-variables)                                  |
+| `render`  | [Render](https://render.com/docs/environment-variables)                                                             |
+| `vercel`  | [Vercel](https://vercel.com/docs/environment-variables/system-environment-variables)                                |
+| `vite`    | [Vite's built-in values](https://vite.dev/guide/env-and-mode#built-in-constants), to use with `createImportMetaEnv` |
+
+Presets work with every validator, and never fail:
+
+- Every variable is optional, and an empty string counts as missing.
+- Flags, such as `CI` and Render's `IS_PULL_REQUEST`, are booleans. The text
+  `"false"` or `"0"` is `false`, and any other text is `true`.
+- Other variables are strings. Your editor suggests the documented values of
+  variables like `VERCEL_ENV`, but other values are allowed.
+
+To be stricter about a variable, list it after the preset:
+
+```ts
+const env = createEnv({
+  ...vercel,
+  VERCEL_ENV: z
+    .enum(["development", "preview", "production"])
+    .default("development"),
+});
+```
+
+## Sharing Variables Between Packages
+
+To use the variables of another package in a monorepo, export its schemas and
+spread them. They are then validated together, with one set of options:
+
+```ts
+// packages/database/env.ts
+export const databaseSchemas = {
+  DATABASE_URL: z.url(),
+};
+```
+
+```ts
+// apps/web/env.ts
+export const env = createEnv({
+  ...databaseSchemas,
+  SESSION_SECRET: z.string().min(32),
+});
+```
+
+If the package exports an env object instead, pass it to `extends`:
+
+```ts
+export const env = createEnv(
+  { SESSION_SECRET: z.string().min(32) },
+  { extends: [databaseEnv] }
+);
+
+env.DATABASE_URL; // string
+```
+
+- When several define the same variable, the last one in the list is used. Your
+  own variables override them all.
+- An extended env was already created with its own options. Options like
+  `skipValidation` do not change it.
+- It also keeps its own [client access](#client-access). If client code imports
+  it, set `clientPrefix` or `shared` on it too. Use `shared: []` when all its
+  variables are server-only.
+
 ## Required Values
 
 Missing variables are passed to the schema as `undefined`, so the schema
@@ -684,6 +775,7 @@ type Options = {
   clientPrefix?: string | readonly string[];
   emptyStringAsUndefined?: boolean;
   errorMode?: "all" | "first";
+  extends?: readonly object[]; // Env objects from other creators
   isServer?: boolean;
   shared?: readonly string[]; // Keys of `envKeys`
   skipValidation?: boolean;
@@ -697,7 +789,8 @@ function createEnv<
 
 `EnvForOptions` returns parsed schema outputs, or `unknown` raw values when
 `skipValidation` is the literal `true`. With the literal `isServer: false`, it
-leaves out the variables that client code cannot read.
+leaves out the variables that client code cannot read. The variables of the envs
+in `extends` keep their types.
 
 Use this from `@tmrp/env`.
 
@@ -851,6 +944,7 @@ Versioning and npm publishing are automated — include a changeset with your PR
 src/
   create-env.ts                         Default runtime-aware environment creator
   index.ts                              Default public export
+  presets.ts                            Schemas for the variables of hosting platforms
   lib/                                  Shared read and parse logic, types, and runtime reader
   runtime/
     browser/                            Browser config entry point

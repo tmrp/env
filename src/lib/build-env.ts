@@ -6,6 +6,7 @@ import {
   EnvValidationError,
   toEnvValidationIssue,
 } from "./env-validation-error.js";
+import { inheritEnv } from "./inherit-env.js";
 import { validate } from "./validate.js";
 
 /**
@@ -52,6 +53,8 @@ export function buildEnv<
       }
     }
   }
+
+  inheritEnv(env, envKeys, options?.extends ?? []);
 
   return env as EnvForOptions<TEnvKeys, TOptions>;
 }

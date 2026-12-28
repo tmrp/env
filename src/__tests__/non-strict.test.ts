@@ -2,26 +2,29 @@ import { fileURLToPath } from "node:url";
 import ts from "typescript";
 import { expect, it } from "vitest";
 
-/** Next.js generates a `tsconfig.json` without `strict` for some projects. */
-it.each(["../runtime/next/__tests__/next.test.ts"])(
-  "infers the same types without strict: %s",
-  (path) => {
-    const file = fileURLToPath(new URL(path, import.meta.url));
-    const program = ts.createProgram([file], {
-      module: ts.ModuleKind.NodeNext,
-      noEmit: true,
-      skipLibCheck: true,
-      strict: false,
-      target: ts.ScriptTarget.ESNext,
-      types: ["node"],
-    });
-    const errors = program
-      .getSemanticDiagnostics(program.getSourceFile(file))
-      .map(({ messageText }) =>
-        ts.flattenDiagnosticMessageText(messageText, "\n")
-      );
+const files = [
+  "./extends.test.ts",
+  "./presets.test.ts",
+  "../runtime/next/__tests__/next.test.ts",
+].map((path) => fileURLToPath(new URL(path, import.meta.url)));
 
-    expect(errors).toEqual([]);
-  },
-  30_000
-);
+/** Next.js generates a `tsconfig.json` without `strict` for some projects. */
+it("infers the same types without strict", { timeout: 30_000 }, () => {
+  const program = ts.createProgram(files, {
+    module: ts.ModuleKind.NodeNext,
+    noEmit: true,
+    skipLibCheck: true,
+    strict: false,
+    target: ts.ScriptTarget.ESNext,
+    types: ["node"],
+  });
+  const errors = files
+    .flatMap((file) =>
+      program.getSemanticDiagnostics(program.getSourceFile(file))
+    )
+    .map(({ messageText }) =>
+      ts.flattenDiagnosticMessageText(messageText, "\n")
+    );
+
+  expect(errors).toEqual([]);
+});

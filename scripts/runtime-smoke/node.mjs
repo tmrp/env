@@ -5,6 +5,7 @@ import { createImportMetaEnv } from "@tmrp/env/import-meta";
 import { createNetlifyEnv } from "@tmrp/env/netlify";
 import { createNextEnv } from "@tmrp/env/next";
 import { createNodeEnv } from "@tmrp/env/node";
+import { render } from "@tmrp/env/presets";
 import { createRecordEnv } from "@tmrp/env/record";
 import { createVercelEdgeEnv } from "@tmrp/env/vercel-edge";
 import { strict as assert } from "node:assert";
@@ -106,4 +107,13 @@ assert.deepEqual(
     }
   ),
   { RUNTIME_SMOKE_IMPORT_META: " import-meta " }
+);
+
+assert.deepEqual(
+  createRecordEnv(
+    { IS_PULL_REQUEST: render.IS_PULL_REQUEST },
+    { IS_PULL_REQUEST: "false" },
+    { extends: [createNodeEnv({ RUNTIME_SMOKE_NODE: z.string() })] }
+  ),
+  { IS_PULL_REQUEST: false, RUNTIME_SMOKE_NODE: " node " }
 );

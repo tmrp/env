@@ -31,6 +31,12 @@ export type Options<TKey extends string = string> = {
   emptyStringAsUndefined?: boolean;
   /** Collect all schema validation issues, or stop at the first (default). */
   errorMode?: "all" | "first";
+  /**
+   * Env objects from other creators, to include their variables. Later ones
+   * override earlier ones, and your own variables override them all. They keep
+   * the values and client access they were created with.
+   */
+  extends?: readonly EnvRecord[];
   /** Whether this is the server. Defaults to whether `window` is absent. */
   isServer?: boolean;
   /**
@@ -111,14 +117,33 @@ type EnvForOneOptions<TEnv, TOptions extends Options | undefined> =
       >
     : TEnv;
 
+/** Combines env types from first to last. Values of an array might be absent. */
+type MergedEnvs<TEnvs> = TEnvs extends readonly [...infer TRest, infer TLast]
+  ? Omit<MergedEnvs<TRest>, keyof TLast> & TLast
+  : TEnvs extends readonly []
+    ? unknown
+    : Partial<ElementOf<TEnvs>>;
+
+/** Adds the variables of extended envs that `TKey` does not override. */
+type WithExtended<TEnv, TEnvs, TKey extends PropertyKey> =
+  IsExactly<TEnvs, undefined> extends true
+    ? TEnv
+    : Simplify<Omit<MergedEnvs<TEnvs>, TKey> & TEnv>;
+
+type Simplify<T> = { [K in keyof T]: T[K] };
+
 export type EnvForOptions<
   TEnvKeys extends EnvKeys,
   TOptions extends Options | undefined,
 > = TOptions extends Options | undefined
-  ? EnvForOneOptions<
-      IsExactly<OptionValue<TOptions, "skipValidation">, true> extends true
-        ? UnvalidatedEnv<TEnvKeys>
-        : Env<TEnvKeys>,
-      TOptions
+  ? WithExtended<
+      EnvForOneOptions<
+        IsExactly<OptionValue<TOptions, "skipValidation">, true> extends true
+          ? UnvalidatedEnv<TEnvKeys>
+          : Env<TEnvKeys>,
+        TOptions
+      >,
+      OptionValue<TOptions, "extends">,
+      keyof TEnvKeys
     >
   : never;
