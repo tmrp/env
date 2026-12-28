@@ -66,8 +66,13 @@ type UnvalidatedEnv<TEnvKeys extends EnvKeys> = {
   [K in keyof TEnvKeys]: unknown;
 };
 
+/** Checks for `undefined` first, as it matches any type without `strict`. */
 export type ElementOf<T> =
-  T extends ReadonlyArray<infer TElement> ? TElement : T;
+  IsExactly<T, undefined> extends true
+    ? undefined
+    : T extends ReadonlyArray<infer TElement>
+      ? TElement
+      : T;
 
 /** False when an option is absent, or might be. */
 type IsSet<T> =
