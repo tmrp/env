@@ -3,6 +3,7 @@ import { createBrowserEnv } from "@tmrp/env/browser";
 import { createCloudflareEnv } from "@tmrp/env/cloudflare";
 import { createImportMetaEnv } from "@tmrp/env/import-meta";
 import { createNetlifyEnv } from "@tmrp/env/netlify";
+import { createNextEnv } from "@tmrp/env/next";
 import { createNodeEnv } from "@tmrp/env/node";
 import { createRecordEnv } from "@tmrp/env/record";
 import { createVercelEdgeEnv } from "@tmrp/env/vercel-edge";
@@ -84,6 +85,17 @@ assert.deepEqual(
     }
   ),
   { RUNTIME_SMOKE_BROWSER: " browser " }
+);
+
+assert.deepEqual(
+  createNextEnv(
+    {
+      NEXT_PUBLIC_RUNTIME_SMOKE: z.string().min(1),
+      RUNTIME_SMOKE_NODE: z.string().min(1),
+    },
+    { NEXT_PUBLIC_RUNTIME_SMOKE: " next " }
+  ),
+  { NEXT_PUBLIC_RUNTIME_SMOKE: " next ", RUNTIME_SMOKE_NODE: " node " }
 );
 
 assert.deepEqual(

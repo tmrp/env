@@ -114,6 +114,7 @@ defaulted schemas retain their normal behavior.
 | `@tmrp/env/bun`         | `createBunEnv`        | Reads from Bun `Bun.env`.                                                         |
 | `@tmrp/env/node`        | `createNodeEnv`       | Reads from Node.js `process.env`.                                                 |
 | `@tmrp/env/deno`        | `createDenoEnv`       | Reads from Deno `Deno.env.get`.                                                   |
+| `@tmrp/env/next`        | `createNextEnv`       | Reads from `process.env` in Next.js server and client code.                       |
 | `@tmrp/env/record`      | `createRecordEnv`     | Reads from an explicit object.                                                    |
 | `@tmrp/env/cloudflare`  | `createCloudflareEnv` | Reads from Cloudflare Worker bindings passed to a handler.                        |
 | `@tmrp/env/vercel-edge` | `createVercelEdgeEnv` | Reads from an explicit env object in Vercel Edge code.                            |
@@ -193,6 +194,46 @@ const env = createNodeEnv({
   TEST_ENV: z.string(),
 });
 ```
+
+### Next.js
+
+Use `createNextEnv` for an env module that both server and client code can
+import.
+
+```ts
+import { createNextEnv } from "@tmrp/env/next";
+import * as z from "zod";
+
+export const env = createNextEnv(
+  {
+    DATABASE_URL: z.url(), // Server-only
+    NEXT_PUBLIC_API_URL: z.url(),
+    NODE_ENV: z.enum(["development", "test", "production"]),
+  },
+  {
+    NEXT_PUBLIC_API_URL: process.env.NEXT_PUBLIC_API_URL,
+    NODE_ENV: process.env.NODE_ENV,
+  },
+  { shared: ["NODE_ENV"] }
+);
+```
+
+Next.js only puts a variable in the client bundle when it finds a literal
+reference to it, so the second argument lists one for every `NEXT_PUBLIC_` and
+`shared` variable. TypeScript reports an error when one is missing, or when a
+server-only variable is listed. Server-only variables are read from
+`process.env`.
+
+To fail the build when a variable is missing or invalid, import the env module
+in your Next.js config:
+
+```ts
+// next.config.ts
+import "./env";
+```
+
+Reading a server-only variable on the client throws. See
+[Client Access](#client-access) for `shared` and the other details.
 
 ### Deno
 
@@ -342,6 +383,9 @@ read, with one or both of these options:
 - `shared`: variables without a prefix that both sides can read, such as
   `NODE_ENV`.
 
+In Next.js, use [`createNextEnv`](#nextjs), which sets the prefix for you.
+Elsewhere, pass the options to any other creator:
+
 ```ts
 import { createRecordEnv } from "@tmrp/env/record";
 import * as z from "zod";
@@ -349,19 +393,19 @@ import * as z from "zod";
 export const env = createRecordEnv(
   {
     DATABASE_URL: z.string(), // Server-only
-    NEXT_PUBLIC_API_URL: z.url(),
+    PUBLIC_API_URL: z.url(),
     NODE_ENV: z.enum(["development", "test", "production"]),
   },
   {
     DATABASE_URL: process.env.DATABASE_URL,
-    NEXT_PUBLIC_API_URL: process.env.NEXT_PUBLIC_API_URL,
+    PUBLIC_API_URL: process.env.PUBLIC_API_URL,
     NODE_ENV: process.env.NODE_ENV,
   },
-  { clientPrefix: "NEXT_PUBLIC_", shared: ["NODE_ENV"] }
+  { clientPrefix: "PUBLIC_", shared: ["NODE_ENV"] }
 );
 
 env.DATABASE_URL; // string on the server, throws on the client
-env.NEXT_PUBLIC_API_URL; // string on both sides
+env.PUBLIC_API_URL; // string on both sides
 ```
 
 On the client, all other variables are neither read nor validated, and reading
@@ -369,11 +413,11 @@ one throws
 `Environment variable "DATABASE_URL" is only available on the server`. They are
 left out when you spread, serialize, or print `env`.
 
-These options do not make a value available to the client. Bundlers such as
-Next.js do that by replacing literal references like
-`process.env.NEXT_PUBLIC_API_URL`, so list the values explicitly with
-`createRecordEnv`. `createEnv` and `createNodeEnv` look keys up by name, which
-bundlers cannot replace, so the variables would be missing in the browser.
+These options do not make a value available to the client. Your bundler does
+that, usually by replacing literal references like `process.env.PUBLIC_API_URL`,
+so list the values explicitly with `createRecordEnv`. `createEnv` and
+`createNodeEnv` look keys up by name, which bundlers cannot replace, so the
+variables would be missing in the browser.
 
 The client is detected by the presence of `window` on `globalThis`. Pass
 `isServer` to override this, for example in server tests that run in jsdom. With
@@ -683,6 +727,24 @@ function createNodeEnv<
 
 Use this from `@tmrp/env/node`.
 
+### `createNextEnv(envKeys, clientEnv, options?)`
+
+Reads variables from the `clientEnv` list, and all others from `process.env`,
+and validates them.
+
+```ts
+function createNextEnv<
+  const TEnvKeys extends Record<string, StandardSchemaV1>,
+  const TOptions extends Omit<Options, "clientPrefix"> = {},
+>(
+  envKeys: TEnvKeys,
+  clientEnv: Record<ClientKey, unknown>, // NEXT_PUBLIC_* and shared keys
+  options?: TOptions
+): EnvForOptions<TEnvKeys, TOptions & { clientPrefix: "NEXT_PUBLIC_" }>;
+```
+
+Use this from `@tmrp/env/next`.
+
 ### `createDenoEnv(envKeys, options?)`
 
 Reads variables from Deno `Deno.env.get` and validates them.
@@ -797,6 +859,7 @@ src/
     deno/                               Deno-specific entry point and reader
     import-meta/                        import.meta.env entry point
     netlify/                            Netlify env object entry point
+    next/                               Next.js entry point
     node/                               Node-specific entry point and reader
     record/                             Generic record/object entry point
     vercel/                             Vercel Edge env object entry point

@@ -46,7 +46,7 @@ export type Options<TKey extends string = string> = {
   skipValidation?: boolean;
 };
 
-type OptionValue<
+export type OptionValue<
   TOptions extends Options | undefined,
   TKey extends keyof Options,
 > = TOptions extends undefined
@@ -66,7 +66,8 @@ type UnvalidatedEnv<TEnvKeys extends EnvKeys> = {
   [K in keyof TEnvKeys]: unknown;
 };
 
-type ElementOf<T> = T extends ReadonlyArray<infer TElement> ? TElement : T;
+export type ElementOf<T> =
+  T extends ReadonlyArray<infer TElement> ? TElement : T;
 
 /** False when an option is absent, or might be. */
 type IsSet<T> =
