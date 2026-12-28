@@ -11,7 +11,7 @@ import { createRecordEnv } from "../record/create-record-env.js";
  * @example
  * ```ts
  * import { createNetlifyEnv } from "@tmrp/env/netlify";
- * import z from "zod";
+ * import * as z from "zod";
  *
  * const env = createNetlifyEnv(
  *   { API_URL: z.url() },

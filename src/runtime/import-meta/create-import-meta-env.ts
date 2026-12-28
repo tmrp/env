@@ -11,7 +11,7 @@ import { createRecordEnv } from "../record/create-record-env.js";
  * @example
  * ```ts
  * import { createImportMetaEnv } from "@tmrp/env/import-meta";
- * import z from "zod";
+ * import * as z from "zod";
  *
  * const env = createImportMetaEnv(
  *   {

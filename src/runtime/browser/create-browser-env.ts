@@ -12,7 +12,7 @@ import { createRecordEnv } from "../record/create-record-env.js";
  * @example
  * ```ts
  * import { createBrowserEnv } from "@tmrp/env/browser";
- * import z from "zod";
+ * import * as z from "zod";
  *
  * const env = createBrowserEnv(
  *   { PUBLIC_API_URL: z.url() },

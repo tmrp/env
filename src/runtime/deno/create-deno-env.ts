@@ -12,7 +12,7 @@ import { readDenoEnv } from "./lib/read-deno-env.js";
  * @example
  * ```ts
  * import { createDenoEnv } from "@tmrp/env/deno";
- * import z from "zod";
+ * import * as z from "zod";
  *
  * const env = createDenoEnv({
  *   API_TOKEN: z.string().min(1),

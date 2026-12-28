@@ -13,7 +13,7 @@ import { readRecordEnv } from "./lib/read-record-env.js";
  * @example
  * ```ts
  * import { createRecordEnv } from "@tmrp/env/record";
- * import z from "zod";
+ * import * as z from "zod";
  *
  * const env = createRecordEnv(
  *   {

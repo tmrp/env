@@ -18,7 +18,7 @@ import { readRuntimeEnv } from "./lib/read-runtime-env.js";
  * @example
  * ```ts
  * import { createEnv } from "@tmrp/env";
- * import z from "zod";
+ * import * as z from "zod";
  *
  * const env = createEnv({
  *   API_URL: z.url(),

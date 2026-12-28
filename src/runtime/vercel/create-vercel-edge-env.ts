@@ -12,7 +12,7 @@ import { createRecordEnv } from "../record/create-record-env.js";
  * @example
  * ```ts
  * import { createVercelEdgeEnv } from "@tmrp/env/vercel-edge";
- * import z from "zod";
+ * import * as z from "zod";
  *
  * const env = createVercelEdgeEnv(
  *   { API_URL: z.url() },

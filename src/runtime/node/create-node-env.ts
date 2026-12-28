@@ -15,7 +15,7 @@ import { readNodeEnv } from "./lib/read-node-env.js";
  * import "dotenv/config";
  *
  * import { createNodeEnv } from "@tmrp/env/node";
- * import z from "zod";
+ * import * as z from "zod";
  *
  * const env = createNodeEnv({
  *   DATABASE_URL: z.url(),

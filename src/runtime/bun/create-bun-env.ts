@@ -12,7 +12,7 @@ import { readBunEnv } from "./lib/read-bun-env.js";
  * @example
  * ```ts
  * import { createBunEnv } from "@tmrp/env/bun";
- * import z from "zod";
+ * import * as z from "zod";
  *
  * const env = createBunEnv({
  *   DATABASE_URL: z.url(),

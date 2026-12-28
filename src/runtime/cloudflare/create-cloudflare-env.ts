@@ -12,7 +12,7 @@ import { createRecordEnv } from "../record/create-record-env.js";
  * @example
  * ```ts
  * import { createCloudflareEnv } from "@tmrp/env/cloudflare";
- * import z from "zod";
+ * import * as z from "zod";
  *
  * export default {
  *   fetch(request: Request, bindings: Record<string, unknown>) {

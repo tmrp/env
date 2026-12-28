@@ -23,7 +23,7 @@ Workers, Vercel Edge, Netlify**, browser-injected config, and
 
 ```ts
 import { createEnv } from "@tmrp/env";
-import z from "zod";
+import * as z from "zod";
 
 export const env = createEnv({
   API_URL: z.url(),
@@ -77,11 +77,15 @@ pnpm add @tmrp/env zod
 `zod` is a peer dependency, used directly when defining schemas. This package
 has no other runtime dependencies.
 
+Import Zod as a namespace (`import * as z from "zod"`), as the examples here do.
+Bundlers can then leave out the parts you don't use, which `import z from "zod"`
+prevents.
+
 ## Quick Start
 
 ```ts
 import { createEnv } from "@tmrp/env";
-import z from "zod";
+import * as z from "zod";
 
 export const env = createEnv({
   API_URL: z.url(),
@@ -124,7 +128,7 @@ global bindings, `import.meta.env` global shims, and browser config globals.
 
 ```ts
 import { createEnv } from "@tmrp/env";
-import z from "zod";
+import * as z from "zod";
 
 const env = createEnv({
   SERVICE_NAME: z.string().min(1),
@@ -148,7 +152,7 @@ Use `createBunEnv` when your application runs in Bun.
 
 ```ts
 import { createBunEnv } from "@tmrp/env/bun";
-import z from "zod";
+import * as z from "zod";
 
 const env = createBunEnv({
   DATABASE_URL: z.url(),
@@ -165,7 +169,7 @@ expectation to be explicit.
 
 ```ts
 import { createNodeEnv } from "@tmrp/env/node";
-import z from "zod";
+import * as z from "zod";
 
 const env = createNodeEnv({
   DATABASE_URL: z.url(),
@@ -180,7 +184,7 @@ before creating the environment object:
 import "dotenv/config";
 
 import { createNodeEnv } from "@tmrp/env/node";
-import z from "zod";
+import * as z from "zod";
 
 const env = createNodeEnv({
   TEST_ENV: z.string(),
@@ -193,7 +197,7 @@ Use `createDenoEnv` when your application runs in Deno.
 
 ```ts
 import { createDenoEnv } from "@tmrp/env/deno";
-import z from "zod";
+import * as z from "zod";
 
 const env = createDenoEnv({
   API_TOKEN: z.string().min(1),
@@ -214,7 +218,7 @@ of exposed globally.
 
 ```ts
 import { createRecordEnv } from "@tmrp/env/record";
-import z from "zod";
+import * as z from "zod";
 
 const env = createRecordEnv(
   {
@@ -236,7 +240,7 @@ Cloudflare Workers pass bindings into handlers instead of exposing them on
 
 ```ts
 import { createCloudflareEnv } from "@tmrp/env/cloudflare";
-import z from "zod";
+import * as z from "zod";
 
 export default {
   fetch(request: Request, bindings: Record<string, unknown>) {
@@ -261,7 +265,7 @@ Use `createVercelEdgeEnv` with the env object available to your edge code.
 
 ```ts
 import { createVercelEdgeEnv } from "@tmrp/env/vercel-edge";
-import z from "zod";
+import * as z from "zod";
 
 const env = createVercelEdgeEnv(
   {
@@ -278,7 +282,7 @@ edge function.
 
 ```ts
 import { createNetlifyEnv } from "@tmrp/env/netlify";
-import z from "zod";
+import * as z from "zod";
 
 const env = createNetlifyEnv(
   {
@@ -296,7 +300,7 @@ to expose publicly.
 
 ```ts
 import { createBrowserEnv } from "@tmrp/env/browser";
-import z from "zod";
+import * as z from "zod";
 
 const env = createBrowserEnv(
   {
@@ -313,7 +317,7 @@ expose environment values through `import.meta.env`.
 
 ```ts
 import { createImportMetaEnv } from "@tmrp/env/import-meta";
-import z from "zod";
+import * as z from "zod";
 
 const env = createImportMetaEnv(
   {
@@ -338,7 +342,7 @@ browser.
 
 ```ts
 import { createRecordEnv } from "@tmrp/env/record";
-import z from "zod";
+import * as z from "zod";
 
 export const env = createRecordEnv(
   {
@@ -422,7 +426,7 @@ documentation builds, static analysis, or framework build steps.
 
 ```ts
 import { createEnv } from "@tmrp/env";
-import z from "zod";
+import * as z from "zod";
 
 export const env = createEnv(
   {
@@ -489,7 +493,7 @@ across all configured variables and throw one `EnvValidationError`:
 ```ts
 import { EnvValidationError } from "@tmrp/env";
 import { createRecordEnv } from "@tmrp/env/record";
-import z from "zod";
+import * as z from "zod";
 
 try {
   createRecordEnv(
