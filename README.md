@@ -45,6 +45,7 @@ env.PORT; //    number  ✅ validated at startup
 - [Defining Schemas](#defining-schemas)
 - [Other Validators](#other-validators)
 - [Required Values](#required-values)
+- [Empty Strings](#empty-strings)
 - [Skipping Validation](#skipping-validation)
 - [Error Behavior](#error-behavior)
 - [Example `.env`](#example-env)
@@ -455,6 +456,35 @@ becomes `"info"`.
 Explicit record-based runtimes also pass `null` through to the schema, allowing
 schemas such as `z.string().nullable()` to handle it.
 
+## Empty Strings
+
+A line like `PORT=` in a `.env` file sets the variable to an empty string, which
+is not the same as leaving it out. By default the schema receives that empty
+string, so `z.coerce.number()` turns it into `0` and defaults do not apply.
+
+Pass `emptyStringAsUndefined` to treat empty strings as missing. This is
+recommended for new projects:
+
+```ts
+import { createEnv } from "@tmrp/env";
+import * as z from "zod";
+
+const env = createEnv(
+  {
+    PORT: z.coerce.number().default(3000),
+    SENTRY_DSN: z.url().optional(),
+  },
+  { emptyStringAsUndefined: true }
+);
+```
+
+With `PORT=` and `SENTRY_DSN=`, `env.PORT` is `3000` and `env.SENTRY_DSN` is
+`undefined`. A required variable that is empty fails as not defined.
+
+Only exact empty strings count, so values with whitespace are kept. The original
+env object is not changed. The option also applies when `skipValidation` is
+enabled.
+
 ## Skipping Validation
 
 Use `skipValidation` when code needs to import or initialize an env module in a
@@ -598,6 +628,7 @@ Reads variables from the detected supported runtime and validates them.
 ```ts
 type Options = {
   clientPrefix?: string;
+  emptyStringAsUndefined?: boolean;
   errorMode?: "all" | "first";
   isServer?: boolean;
   skipValidation?: boolean;
