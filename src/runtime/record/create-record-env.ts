@@ -1,6 +1,6 @@
 import type { EnvKeys, EnvRecord, Options } from "../../lib/types.js";
 
-import { createEnvEffect } from "../../effects/create-env-effect.js";
+import { buildEnv } from "../../lib/build-env.js";
 import { readRecordEnv } from "./lib/read-record-env.js";
 
 /**
@@ -18,7 +18,7 @@ import { readRecordEnv } from "./lib/read-record-env.js";
  * const env = createRecordEnv(
  *   {
  *     API_URL: z.url(),
- *     FEATURE_ENABLED: z.coerce.boolean(),
+ *     FEATURE_ENABLED: z.stringbool(),
  *   },
  *   runtimeEnv
  * );
@@ -37,5 +37,5 @@ export function createRecordEnv<
   const TEnvKeys extends EnvKeys,
   const TOptions extends Options | undefined = undefined,
 >(envKeys: TEnvKeys, record: EnvRecord, options?: TOptions) {
-  return createEnvEffect(envKeys, (key) => readRecordEnv(key, record), options);
+  return buildEnv(envKeys, (key) => readRecordEnv(key, record), options);
 }

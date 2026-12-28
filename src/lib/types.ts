@@ -4,24 +4,6 @@ export type Env<TEnvKeys extends EnvKeys> = {
   [K in keyof TEnvKeys]: z.infer<TEnvKeys[K]>;
 };
 
-type ClientEnvForPrefix<
-  TEnvKeys extends EnvKeys,
-  TClientPrefix extends string,
-> = {
-  [K in keyof TEnvKeys]: string extends TClientPrefix
-    ? undefined | z.infer<TEnvKeys[K]>
-    : K extends `${TClientPrefix}${string}`
-      ? z.infer<TEnvKeys[K]>
-      : undefined;
-};
-
-type ClientEnv<
-  TEnvKeys extends EnvKeys,
-  TClientPrefix extends string,
-> = TClientPrefix extends string
-  ? ClientEnvForPrefix<TEnvKeys, TClientPrefix>
-  : never;
-
 export type EnvKeys = Record<string, ZodType>;
 
 export type EnvRecord = object;
@@ -29,8 +11,8 @@ export type EnvRecord = object;
 export type Options = {
   clientPrefix?: string;
   /**
-   * @deprecated Skip-validation results are always typed as unknown because
-   * validation, coercion, transforms, and defaults do not run.
+   * @deprecated Has no effect. Values are typed as `unknown` when
+   * `skipValidation` is the literal `true`.
    */
   debug?: {
     skipValidationWarning?: boolean;
@@ -38,6 +20,11 @@ export type Options = {
   /** Collect all schema validation issues, or stop at the first (default). */
   errorMode?: "all" | "first";
   isServer?: boolean;
+  /**
+   * Return raw values without parsing them. A literal `true` types every value
+   * as `unknown`. A condition keeps the parsed types, which are only accurate
+   * when validation runs.
+   */
   skipValidation?: boolean;
 };
 
@@ -50,57 +37,55 @@ type OptionValue<
     ? TOptions[TKey]
     : undefined;
 
+/**
+ * Compares in both directions so `boolean` and `undefined` do not count as
+ * `true`. Without `strict`, `undefined` is assignable to `true`, so a one-way
+ * check would match omitted options.
+ */
+type IsExactly<T, U> = [T, U] extends [U, T] ? true : false;
+
 type UnvalidatedEnv<TEnvKeys extends EnvKeys> = {
   [K in keyof TEnvKeys]: unknown;
 };
 
-type UnvalidatedClientEnvForPrefix<
-  TEnvKeys extends EnvKeys,
-  TClientPrefix extends string,
-> = {
-  [K in keyof TEnvKeys]: string extends TClientPrefix
-    ? unknown
-    : K extends `${TClientPrefix}${string}`
-      ? unknown
-      : undefined;
-};
+/**
+ * Models client-prefix filtering. Keys without the prefix are `undefined` on
+ * the client, and possibly `undefined` when the runtime is only known later.
+ * Distributes over the prefix, so a union covers every possible result.
+ */
+type FilteredEnv<
+  TEnv,
+  TClientPrefix extends string | undefined,
+  TIsServer extends boolean | undefined,
+> = TClientPrefix extends undefined
+  ? TEnv
+  : {
+      [K in keyof TEnv]: string extends TClientPrefix
+        ? TEnv[K] | undefined
+        : K extends `${TClientPrefix}${string}`
+          ? TEnv[K]
+          : IsExactly<TIsServer, false> extends true
+            ? undefined
+            : TEnv[K] | undefined;
+    };
 
-type UnvalidatedClientEnv<
-  TEnvKeys extends EnvKeys,
-  TClientPrefix extends string,
-> = TClientPrefix extends string
-  ? UnvalidatedClientEnvForPrefix<TEnvKeys, TClientPrefix>
-  : never;
-
-type EnvForOneOptions<
-  TEnvKeys extends EnvKeys,
-  TOptions extends Options | undefined,
-> =
-  true extends OptionValue<TOptions, "skipValidation">
-    ? OptionValue<TOptions, "isServer"> extends false
-      ? Extract<
-          OptionValue<TOptions, "clientPrefix">,
-          string
-        > extends infer TPrefix extends string
-        ? [TPrefix] extends [never]
-          ? UnvalidatedEnv<TEnvKeys>
-          : UnvalidatedClientEnv<TEnvKeys, TPrefix>
-        : never
-      : UnvalidatedEnv<TEnvKeys>
-    : OptionValue<TOptions, "isServer"> extends true
-      ? Env<TEnvKeys>
-      : Extract<
-            OptionValue<TOptions, "clientPrefix">,
-            string
-          > extends infer TPrefix extends string
-        ? [TPrefix] extends [never]
-          ? Env<TEnvKeys>
-          : ClientEnv<TEnvKeys, TPrefix>
-        : never;
+type EnvForOneOptions<TEnv, TOptions extends Options | undefined> =
+  IsExactly<OptionValue<TOptions, "isServer">, true> extends true
+    ? TEnv
+    : FilteredEnv<
+        TEnv,
+        OptionValue<TOptions, "clientPrefix">,
+        OptionValue<TOptions, "isServer">
+      >;
 
 export type EnvForOptions<
   TEnvKeys extends EnvKeys,
   TOptions extends Options | undefined,
 > = TOptions extends Options | undefined
-  ? EnvForOneOptions<TEnvKeys, TOptions>
+  ? EnvForOneOptions<
+      IsExactly<OptionValue<TOptions, "skipValidation">, true> extends true
+        ? UnvalidatedEnv<TEnvKeys>
+        : Env<TEnvKeys>,
+      TOptions
+    >
   : never;

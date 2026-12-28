@@ -1,6 +1,6 @@
 import type { EnvKeys, Options } from "./lib/types.js";
 
-import { createEnvEffect } from "./effects/create-env-effect.js";
+import { buildEnv } from "./lib/build-env.js";
 import { readRuntimeEnv } from "./lib/read-runtime-env.js";
 
 /**
@@ -37,7 +37,7 @@ import { readRuntimeEnv } from "./lib/read-runtime-env.js";
  */
 export function createEnv<
   const TEnvKeys extends EnvKeys,
-  const TOptions extends Options | undefined,
+  const TOptions extends Options | undefined = undefined,
 >(envKeys: TEnvKeys, options?: TOptions) {
-  return createEnvEffect(envKeys, readRuntimeEnv, options);
+  return buildEnv(envKeys, readRuntimeEnv, options);
 }

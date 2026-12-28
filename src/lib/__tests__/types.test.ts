@@ -68,22 +68,52 @@ describe("creator return types", () => {
     }>();
   });
 
-  it("returns unknown raw values when validation can be skipped", () => {
-    const createSkipped = () =>
-      createRecordEnv(schemas, {}, { skipValidation: true });
-    const options: Options = {};
-    const createWithDynamicOptions = () => createEnv(schemas, options);
+  it("returns parsed schema outputs when options are omitted", () => {
+    const create = () => createEnv(schemas);
 
-    expectTypeOf(createSkipped).returns.toEqualTypeOf<{
+    expectTypeOf(create).returns.toEqualTypeOf<{
+      PORT: number;
+      PUBLIC_URL: string;
+      SECRET: string;
+    }>();
+  });
+
+  it("returns unknown raw values when validation is always skipped", () => {
+    const create = () => createRecordEnv(schemas, {}, { skipValidation: true });
+
+    expectTypeOf(create).returns.toEqualTypeOf<{
       PORT: unknown;
       PUBLIC_URL: unknown;
       SECRET: unknown;
     }>();
-    expectTypeOf(createWithDynamicOptions).returns.toEqualTypeOf<{
-      PORT: unknown;
-      PUBLIC_URL: unknown;
-      SECRET: unknown;
+  });
+
+  it("keeps parsed schema outputs when skipping validation is conditional", () => {
+    const skipValidation = false as boolean;
+    const create = () => createEnv(schemas, { skipValidation });
+    const createOptional = () =>
+      createEnv(schemas, { skipValidation: skipValidation ? true : undefined });
+
+    expectTypeOf(create).returns.toEqualTypeOf<{
+      PORT: number;
+      PUBLIC_URL: string;
+      SECRET: string;
     }>();
+    expectTypeOf(createOptional).returns.toEqualTypeOf<{
+      PORT: number;
+      PUBLIC_URL: string;
+      SECRET: string;
+    }>();
+  });
+
+  it("includes undefined when options are only known at runtime", () => {
+    const options: Options = {};
+    const create = () => createEnv(schemas, options);
+    const readPort = () => create().PORT;
+    const readPublicUrl = () => create().PUBLIC_URL;
+
+    expectTypeOf(readPort).returns.toEqualTypeOf<number | undefined>();
+    expectTypeOf(readPublicUrl).returns.toEqualTypeOf<string | undefined>();
   });
 
   it("keeps legacy debug options type-safe when validation is skipped", () => {
@@ -112,6 +142,34 @@ describe("creator return types", () => {
       PUBLIC_URL: string;
       SECRET: undefined;
     }>();
+  });
+
+  it("includes undefined for server values when the runtime is inferred", () => {
+    const create = () => createEnv(schemas, { clientPrefix: "PUBLIC_" });
+    const isServer = true as boolean;
+    const createDynamic = () =>
+      createEnv(schemas, { clientPrefix: "PUBLIC_", isServer });
+
+    expectTypeOf(create).returns.toEqualTypeOf<{
+      PORT: number | undefined;
+      PUBLIC_URL: string;
+      SECRET: string | undefined;
+    }>();
+    expectTypeOf(createDynamic).returns.toEqualTypeOf<{
+      PORT: number | undefined;
+      PUBLIC_URL: string;
+      SECRET: string | undefined;
+    }>();
+  });
+
+  it("keeps server values when the client prefix can be absent", () => {
+    const clientPrefix = "PUBLIC_" as "PUBLIC_" | undefined;
+    const create = () => createEnv(schemas, { clientPrefix, isServer: false });
+    const readSecret = () => create().SECRET;
+    const readPublicUrl = () => create().PUBLIC_URL;
+
+    expectTypeOf(readSecret).returns.toEqualTypeOf<string | undefined>();
+    expectTypeOf(readPublicUrl).returns.toEqualTypeOf<string>();
   });
 
   it("includes undefined for every possible client prefix", () => {

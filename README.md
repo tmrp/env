@@ -58,7 +58,8 @@ env.PORT; //    number  ✅ validated at startup
 - ✅ Validate environment variables with any Zod schema.
 - 🧠 Infer TypeScript types directly from your schema definitions.
 - 💥 Fail fast when required environment variables are missing.
-- 📋 Optionally report all schema validation issues together with structured errors.
+- 📋 Optionally report all schema validation issues together with structured
+  errors.
 - 🏗️ Skip validation for build or CI steps where runtime env vars are
   unavailable.
 - 🌍 Support Node.js `process.env`, Deno `Deno.env.get`, Bun `Bun.env`, and
@@ -73,8 +74,8 @@ env.PORT; //    number  ✅ validated at startup
 pnpm add @tmrp/env zod
 ```
 
-`zod` is used directly when defining schemas. This package also depends on
-`effect` internally.
+`zod` is a peer dependency, used directly when defining schemas. This package
+has no other runtime dependencies.
 
 ## Quick Start
 
@@ -218,7 +219,7 @@ import z from "zod";
 const env = createRecordEnv(
   {
     API_URL: z.url(),
-    FEATURE_ENABLED: z.coerce.boolean(),
+    FEATURE_ENABLED: z.stringbool(),
   },
   runtimeEnv
 );
@@ -325,33 +326,43 @@ const env = createImportMetaEnv(
 
 ### Client-exposed Variables (`clientPrefix`)
 
-When building applications that run code on both the server and client-side
-(e.g. Next.js, Vite, Nuxt), the bundler statically injects environment variables
-that are prefixed with a specific keyword (like `NEXT_PUBLIC_` or `VITE_`).
+When the same env module runs on both the server and the client, server-only
+variables are not available on the client and would fail validation there. Pass
+`clientPrefix` to validate only the keys that start with it on the client.
 
-On the client-side, trying to validate server-only environment variables will
-normally throw errors because those variables are not exposed. To prevent this,
-you can pass the `clientPrefix` option:
+Bundlers such as Next.js only replace literal references like
+`process.env.NEXT_PUBLIC_API_URL`, so list the values explicitly with
+`createRecordEnv`. `createEnv` and `createNodeEnv` look keys up by name, which
+bundlers cannot replace, so client-exposed variables would be missing in the
+browser.
 
 ```ts
-import { createEnv } from "@tmrp/env";
+import { createRecordEnv } from "@tmrp/env/record";
 import z from "zod";
 
-const env = createEnv(
+export const env = createRecordEnv(
   {
     DATABASE_URL: z.string(), // Server-only
     NEXT_PUBLIC_API_URL: z.url(), // Client-exposed
   },
   {
-    clientPrefix: "NEXT_PUBLIC_",
-  }
+    DATABASE_URL: process.env.DATABASE_URL,
+    NEXT_PUBLIC_API_URL: process.env.NEXT_PUBLIC_API_URL,
+  },
+  { clientPrefix: "NEXT_PUBLIC_" }
 );
+
+env.NEXT_PUBLIC_API_URL; // string
+env.DATABASE_URL; // string | undefined
 ```
 
-When running in a client environment (determined automatically by checking if
-`"window" in globalThis` is false, or overridden by passing `isServer: false`),
-only keys that start with the `clientPrefix` will be read and validated. All
-other keys will bypass validation and return `undefined` on the client.
+The client is detected by the presence of `window` on `globalThis`; pass
+`isServer` to override this. On the client, keys without the prefix are not read
+or validated and return `undefined`.
+
+Keys without the prefix are typed as possibly `undefined`, because the module
+can run on either side. In a server-only module, pass `isServer: true` to get
+their exact types.
 
 ## Defining Schemas
 
@@ -360,7 +371,7 @@ Zod schemas.
 
 ```ts
 const env = createEnv({
-  FEATURE_ENABLED: z.coerce.boolean(),
+  FEATURE_ENABLED: z.stringbool(),
   MAX_RETRIES: z.coerce.number().int().nonnegative(),
   PUBLIC_URL: z.url(),
   SECRET_KEY: z.string().min(32),
@@ -379,6 +390,9 @@ env.SECRET_KEY; // string
 Runtime global values are usually strings. Use Zod coercion or transforms when
 you need booleans, numbers, dates, JSON parsing, or custom formats. Explicit
 record-based entry points can also pass non-string values directly to Zod.
+
+For booleans, use `z.stringbool()`. `z.coerce.boolean()` treats every non-empty
+string as `true`, including `"false"` and `"0"`.
 
 ## Required Values
 
@@ -422,8 +436,12 @@ export const env = createEnv(
 
 When `skipValidation` is enabled, missing variables are returned as `undefined`
 instead of throwing, and existing values are returned raw. Zod parsing,
-validation, coercion, transforms, and defaults are not applied. Because those
-raw values have not been validated, their properties are typed as `unknown`.
+validation, coercion, transforms, and defaults are not applied.
+
+When `skipValidation` is a condition, as above, values keep their parsed types
+so the rest of your application stays typed. Those types are only accurate when
+validation runs. When `skipValidation` is the literal `true`, values are typed
+as `unknown`:
 
 ```ts
 const env = createEnv(
@@ -465,8 +483,8 @@ When `skipValidation` is enabled, missing and invalid values do not throw.
 
 ### Collecting All Validation Errors
 
-Pass `errorMode: "all"` to any creator to collect schema validation issues across
-all configured variables and throw one `EnvValidationError`:
+Pass `errorMode: "all"` to any creator to collect schema validation issues
+across all configured variables and throw one `EnvValidationError`:
 
 ```ts
 import { EnvValidationError } from "@tmrp/env";
@@ -499,21 +517,22 @@ Invalid environment configuration:
   PORT — Expected a positive number
 ```
 
-Issues follow schema-key order and retain Zod's issue order within each variable.
-`key` is the environment variable name; `path` is the path within its value (for
-example, `["ports", 0]` for a nested record binding). The message includes this
-path as `SETTINGS.ports.0`. The `EnvValidationIssue` type is also exported from
-`@tmrp/env`.
+Issues follow schema-key order and retain Zod's issue order within each
+variable. `key` is the environment variable name; `path` is the path within its
+value (for example, `["ports", 0]` for a nested record binding). The message
+includes this path as `SETTINGS.ports.0`. The `EnvValidationIssue` type is also
+exported from `@tmrp/env`.
 
 Generated issues contain only `key`, `code`, `path`, and `message`; raw input
 values and the original Zod error are not attached. Zod messages and paths are
 preserved, so avoid embedding secrets in custom error messages or object keys.
 
-Optional values, defaults, coercion, and transforms retain their normal behavior.
-Client-prefix filtering happens before reading or validating a variable, and
-`skipValidation: true` bypasses parsing and aggregation. Read failures and
-exceptions thrown by schema callbacks still stop creation immediately using the
-existing error behavior; they are not collected as validation issues.
+Optional values, defaults, coercion, and transforms retain their normal
+behavior. Client-prefix filtering happens before reading or validating a
+variable, and `skipValidation: true` bypasses parsing and aggregation. Read
+failures and exceptions thrown by schema callbacks still stop creation
+immediately using the existing error behavior; they are not collected as
+validation issues.
 
 ## Example `.env`
 
@@ -523,8 +542,6 @@ DATABASE_URL="https://example.com/database"
 PORT="3000"
 NODE_ENV="development"
 ```
-
-An example file is included at `.env.example`.
 
 ## API Reference
 
@@ -546,9 +563,9 @@ function createEnv<
 >(envKeys: TEnvKeys, options?: TOptions): EnvForOptions<TEnvKeys, TOptions>;
 ```
 
-`EnvForOptions` returns parsed Zod outputs during normal validation, `unknown`
-raw values when validation can be skipped, and includes `undefined` for keys
-that client-prefix filtering can remove.
+`EnvForOptions` returns parsed Zod outputs, or `unknown` raw values when
+`skipValidation` is the literal `true`. It includes `undefined` for keys that
+client-prefix filtering can remove.
 
 Use this from `@tmrp/env`.
 
@@ -623,7 +640,8 @@ runtime-specific names for clearer application code:
 
 All creators accept the same `Options` object. Set `errorMode: "all"` to collect
 schema validation issues in an `EnvValidationError`. Set `skipValidation: true`
-to return raw values and `undefined` for unavailable variables instead of throwing.
+to return raw values and `undefined` for unavailable variables instead of
+throwing.
 
 ## Development
 
@@ -683,8 +701,7 @@ Versioning and npm publishing are automated — include a changeset with your PR
 src/
   create-env.ts                         Default runtime-aware environment creator
   index.ts                              Default public export
-  effects/                              Internal Effect-based read and parse pipeline
-  lib/                                  Shared schemas, types, and runtime reader
+  lib/                                  Shared read and parse logic, types, and runtime reader
   runtime/
     browser/                            Browser config entry point
     bun/                                Bun-specific entry point and reader
@@ -712,4 +729,4 @@ src/
 
 ## License
 
-[MIT](./LICENSE) </content> </invoke>
+[MIT](./LICENSE)
