@@ -1,42 +1,40 @@
 name: Release
 
+# Each push to main either opens/updates the "version packages" PR (changesets
+# are pending), publishes to npm (that PR was merged), or does nothing.
+#
+# Publishing is split so that no dependency code runs with publish rights:
+# lint, tests and builds happen in read-only jobs, and the one job that can
+# publish installs nothing. Jobs with write access and the job that builds the
+# published tarball don't use the dependency cache, which other jobs can write.
 on:
   push:
     branches:
       - main
   workflow_dispatch:
 
-# Cancel superseded release runs on the same ref.
+# Let a running release finish before the next one starts.
 concurrency:
   group: release-${{ github.ref }}
   cancel-in-progress: false
 
-permissions:
-  contents: write
-  id-token: write # npm provenance / OIDC trusted publishing
-  pull-requests: write
+permissions: {} # each job declares what it needs
 
 jobs:
-  release:
-    name: Release
+  validate:
+    name: Validate
     runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    outputs:
+      # "version", "publish" or "none"
+      mode: ${{ steps.mode.outputs.mode }}
     steps:
-      - name: Create scoped release PR token
-        if: vars.DEPENDABOT_AUTOMATION_APP_ID != ''
-        id: app
-        uses: actions/create-github-app-token@bcd2ba49218906704ab6c1aa796996da409d3eb1 # v3
-        with:
-          app-id: ${{ vars.DEPENDABOT_AUTOMATION_APP_ID }}
-          private-key: ${{ secrets.DEPENDABOT_AUTOMATION_PRIVATE_KEY }}
-          permission-contents: write
-          permission-pull-requests: write
-
       - name: Checkout
         uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
-          fetch-depth: 0
-          # Later git pushes (the release sync step's tag push) use the App credential too.
-          token: ${{ steps.app.outputs.token || secrets.GITHUB_TOKEN }}
+          persist-credentials: false
 
       - name: Setup pnpm
         uses: pnpm/action-setup@0977fd99725f1db4007ccb2928dbb4e90d06cc86 # v6
@@ -48,7 +46,6 @@ jobs:
         with:
           cache: pnpm
           node-version-file: .nvmrc
-          registry-url: https://registry.npmjs.org
 
       - name: Setup Bun
         uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
@@ -77,36 +74,169 @@ jobs:
       - name: Runtime Smoke Tests
         run: pnpm test:runtime
 
-      # On push to main, this either opens/updates a "Version Packages" PR
-      # (when changesets are pending) or publishes to npm (once that PR is
-      # merged and the changesets are consumed).
-      # changesets/action v2 is required for @changesets/cli v3: v1 detects
-      # publishes by parsing CLI v2 log output, so with CLI v3 it silently
-      # skipped pushing tags and creating GitHub releases.
-      - name: Create Release PR or Publish
-        id: changesets
-        uses: changesets/action@ae32849d5ba541f9ae29e40e22a623bc13562f51 # v2.1.2
+      - name: Decide what to release
+        id: mode
+        uses: changesets/action/select-mode@ae32849d5ba541f9ae29e40e22a623bc13562f51 # v2.1.2
+
+  version:
+    name: Update Release PR
+    needs: validate
+    if: needs.validate.outputs.mode == 'version'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+      pull-requests: write
+    steps:
+      - name: Create scoped release PR token
+        if: vars.DEPENDABOT_AUTOMATION_APP_ID != ''
+        id: app
+        uses: actions/create-github-app-token@bcd2ba49218906704ab6c1aa796996da409d3eb1 # v3
         with:
-          version-script: pnpm run version:packages
-          publish-script: pnpm release
+          app-id: ${{ vars.DEPENDABOT_AUTOMATION_APP_ID }}
+          private-key: ${{ secrets.DEPENDABOT_AUTOMATION_PRIVATE_KEY }}
+          permission-contents: write
+          permission-pull-requests: write
+
+      - name: Checkout
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          fetch-depth: 0 # the changelog looks up the commit that added each changeset
+          persist-credentials: false # the action pushes through the GitHub API
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@0977fd99725f1db4007ccb2928dbb4e90d06cc86 # v6
+        with:
+          version: 10
+
+      - name: Setup Node
+        uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version-file: .nvmrc
+          package-manager-cache: false
+
+      - name: Install Dependencies
+        run: pnpm install --frozen-lockfile --ignore-scripts
+
+      - name: Create or update the release PR
+        uses: changesets/action/version@ae32849d5ba541f9ae29e40e22a623bc13562f51 # v2.1.2
+        with:
+          script: pnpm run version:packages
           commit-message: "chore(release): version packages"
           pr-title: "chore(release): version packages"
           # App-created release PRs trigger CI; GITHUB_TOKEN-created PRs do not.
-          # v2 only accepts the token through this input, not the GITHUB_TOKEN env var.
           github-token: ${{ steps.app.outputs.token || secrets.GITHUB_TOKEN }}
-        env:
-          # Publishing authenticates with npm trusted publishing (OIDC, via the
-          # id-token permission above). No npm token is stored in this repo;
-          # don't add one back as a fallback.
-          NPM_CONFIG_PROVENANCE: true
 
-      # Changesets can publish successfully while its locally created tag never
-      # reaches GitHub. Reconcile the tag and release on every successful run.
-      # Only operate on versions already present on npm, and never retarget a tag.
-      # Skip runs that opened a release PR: the action leaves the working tree on
-      # the PR branch, whose package.json holds the bumped, unpublished version.
+  pack:
+    name: Pack
+    needs: validate
+    if: needs.validate.outputs.mode == 'publish'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    outputs:
+      artifact-id: ${{ steps.upload.outputs.artifact-id }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@0977fd99725f1db4007ccb2928dbb4e90d06cc86 # v6
+        with:
+          version: 10
+
+      - name: Setup Node
+        uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version-file: .nvmrc
+          package-manager-cache: false
+
+      # Built again from a clean install, not reused from Validate, where every
+      # development dependency has run.
+      - name: Install Dependencies
+        run: pnpm install --frozen-lockfile --ignore-scripts
+
+      - name: Build Package
+        run: pnpm build
+
+      - name: Pack Tarball
+        run: pnpm pack --pack-destination "${RUNNER_TEMP}/package"
+
+      - name: Upload Tarball
+        id: upload
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: package
+          path: ${{ runner.temp }}/package/*.tgz
+          if-no-files-found: error
+          retention-days: 7
+
+  publish:
+    name: Publish To npm
+    needs: pack
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    # Publishing authenticates with npm trusted publishing (OIDC), which trusts
+    # this workflow's file name. No npm token is stored in this repo; don't add
+    # one back as a fallback. Keep this job free of dependency installs.
+    permissions:
+      contents: read
+      id-token: write # npm trusted publishing and provenance
+    steps:
+      - name: Checkout Node version
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+          sparse-checkout: .nvmrc
+          sparse-checkout-cone-mode: false
+
+      - name: Setup Node
+        uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version-file: .nvmrc
+          package-manager-cache: false
+          registry-url: https://registry.npmjs.org
+
+      - name: Download Tarball
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          artifact-ids: ${{ needs.pack.outputs.artifact-id }}
+          path: package
+
+      - name: Publish
+        run:
+          npm publish ./package/*.tgz --access public --provenance
+          --ignore-scripts
+
+  # Also runs when there is nothing to publish, so a run that published but
+  # failed to create its tag or release is repaired by the next one. Only
+  # operates on versions already on npm, and never retargets a tag.
+  github-release:
+    name: Tag And GitHub Release
+    needs: [validate, publish]
+    if: >-
+      !cancelled() && (needs.publish.result == 'success' ||
+      needs.validate.outputs.mode == 'none')
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - name: Checkout
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          fetch-depth: 0
+
+      - name: Setup Node
+        uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version-file: .nvmrc
+          package-manager-cache: false
+
       - name: Synchronize published GitHub release
-        if: ${{ success() && steps.changesets.outputs.has-changesets == 'false' }}
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         shell: bash
@@ -135,9 +265,7 @@ jobs:
             sleep 30
           done
 
-          # `changeset publish` creates an annotated local tag, but changesets/action
-          # pushes a lightweight tag through the API, so the two refs differ and a
-          # plain fetch refuses to clobber the local one. Origin is the source of truth.
+          # Origin is the source of truth for tags.
           git fetch --force origin --tags
           if git ls-remote --exit-code origin "refs/tags/${tag}" >/dev/null; then
             tag_sha=$(git rev-list -n 1 "${tag}")
@@ -147,8 +275,7 @@ jobs:
               exit 1
             fi
           else
-            # A local-only tag from `changeset publish` never reached GitHub; replace it.
-            git tag --force "${tag}" HEAD
+            git tag "${tag}" HEAD
             git push origin "refs/tags/${tag}"
           fi
 

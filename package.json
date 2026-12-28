@@ -86,8 +86,7 @@
     "test:runtime:deno": "deno run --no-lock --allow-env --node-modules-dir=manual scripts/runtime-smoke/deno.mjs",
     "test:runtime:node": "node scripts/runtime-smoke/node.mjs",
     "typecheck": "tsc --noEmit",
-    "version:packages": "changeset version && pnpm install --lockfile-only && prettier --write \"**/CHANGELOG.md\"",
-    "release": "changeset publish"
+    "version:packages": "changeset version && pnpm install --lockfile-only && prettier --write \"**/CHANGELOG.md\""
   },
   "dependencies": {
     "effect": "^4.2.1"
