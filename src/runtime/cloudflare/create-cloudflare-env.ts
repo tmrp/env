@@ -1,4 +1,4 @@
-import type { EnvKeys, EnvRecord, Options } from "../../lib/types.js";
+import type { EnvKey, EnvKeys, EnvRecord, Options } from "../../lib/types.js";
 
 import { createRecordEnv } from "../record/create-record-env.js";
 
@@ -38,7 +38,7 @@ import { createRecordEnv } from "../record/create-record-env.js";
  */
 export function createCloudflareEnv<
   const TEnvKeys extends EnvKeys,
-  const TOptions extends Options | undefined = undefined,
+  const TOptions extends Options<EnvKey<TEnvKeys>> | undefined = undefined,
 >(envKeys: TEnvKeys, bindings: EnvRecord, options?: TOptions) {
   return createRecordEnv(envKeys, bindings, options);
 }

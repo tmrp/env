@@ -1,4 +1,4 @@
-import type { EnvKeys, EnvRecord, Options } from "../../lib/types.js";
+import type { EnvKey, EnvKeys, EnvRecord, Options } from "../../lib/types.js";
 
 import { buildEnv } from "../../lib/build-env.js";
 import { readRecordEnv } from "./lib/read-record-env.js";
@@ -36,7 +36,7 @@ import { readRecordEnv } from "./lib/read-record-env.js";
  */
 export function createRecordEnv<
   const TEnvKeys extends EnvKeys,
-  const TOptions extends Options | undefined = undefined,
+  const TOptions extends Options<EnvKey<TEnvKeys>> | undefined = undefined,
 >(envKeys: TEnvKeys, record: EnvRecord, options?: TOptions) {
   return buildEnv(envKeys, (key) => readRecordEnv(key, record), options);
 }
