@@ -1,5 +1,16 @@
 # @tmrp/env
 
+## 0.7.10
+
+### Patch Changes
+
+- [#151](https://github.com/tmrp/env/pull/151)
+  [`39127c3`](https://github.com/tmrp/env/commit/39127c35c90969d61e598e5aa7148e011ddd67a9)
+  Thanks [@tmrp](https://github.com/tmrp)! - Bump effect from 4.0.5 to 4.2.1.
+  Development tooling is also updated to patch known vulnerabilities in vite,
+  cross-spawn, minimatch and semver, and the repository now develops and
+  releases on Node 26 LTS. The supported Node range is unchanged.
+
 ## 0.7.9
 
 ### Patch Changes
