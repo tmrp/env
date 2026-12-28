@@ -7,8 +7,9 @@ import { readRecordEnv } from "./lib/read-record-env.js";
  * Creates a typed environment object from any explicit object.
  *
  * Use this when environment values are passed to your code rather than exposed
- * through a runtime global. Values are passed to the schema as-is: string values
- * keep their surrounding whitespace, and non-string values are passed directly.
+ * through a runtime global. Empty strings count as missing. Other values are
+ * passed to the schema as-is: string values keep their surrounding whitespace,
+ * and non-string values are passed directly.
  *
  * @example
  * ```ts

@@ -21,9 +21,8 @@ beforeAll(saveRuntimeGlobals);
 afterEach(restoreRuntimeGlobals);
 
 const schemas = { PORT: z.coerce.number().default(3000) };
-const options = { emptyStringAsUndefined: true };
 
-describe("emptyStringAsUndefined", () => {
+describe("empty strings", () => {
   it.each(
     [
       createBrowserEnv,
@@ -36,7 +35,7 @@ describe("emptyStringAsUndefined", () => {
   )("applies defaults through $name without changing the record", (test) => {
     const record = Object.freeze({ PORT: "", OTHER: "" });
 
-    expect(test.create(schemas, record, options)).toEqual({ PORT: 3000 });
+    expect(test.create(schemas, record)).toEqual({ PORT: 3000 });
     expect(record).toEqual({ PORT: "", OTHER: "" });
   });
 
@@ -54,7 +53,7 @@ describe("emptyStringAsUndefined", () => {
       process: { env },
     });
 
-    expect(create(schemas, options)).toEqual({ PORT: 3000 });
+    expect(create(schemas)).toEqual({ PORT: 3000 });
     expect(env).toEqual({ PORT: "", OTHER: "" });
   });
 });

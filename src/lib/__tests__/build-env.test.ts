@@ -87,43 +87,42 @@ describe("buildEnv", () => {
     const read = (record: Record<string, unknown>) => (key: string) =>
       record[key];
 
-    it("passes empty strings to schemas by default", () => {
+    it.each([undefined, {}, { emptyStringAsUndefined: true }])(
+      "lets schemas handle empty strings as missing values with %j",
+      (options) => {
+        expect(
+          buildEnv(
+            {
+              HOST: z.string().default("localhost"),
+              PORT: z.coerce.number().default(3000),
+              TOKEN: z.string().optional(),
+            },
+            () => "",
+            options
+          )
+        ).toEqual({ HOST: "localhost", PORT: 3000, TOKEN: undefined });
+      }
+    );
+
+    it("passes empty strings to schemas when turned off", () => {
       expect(
         buildEnv(
           { PORT: z.coerce.number(), HOST: z.string().default("localhost") },
-          () => ""
+          () => "",
+          { emptyStringAsUndefined: false }
         )
       ).toEqual({ PORT: 0, HOST: "" });
-    });
-
-    it("lets schemas handle empty strings as missing values", () => {
-      expect(
-        buildEnv(
-          {
-            HOST: z.string().default("localhost"),
-            PORT: z.coerce.number().default(3000),
-            TOKEN: z.string().optional(),
-          },
-          () => "",
-          { emptyStringAsUndefined: true }
-        )
-      ).toEqual({ HOST: "localhost", PORT: 3000, TOKEN: undefined });
     });
 
     it("reports required empty values as not defined", () => {
       const schemas = { NAME: z.string(), PORT: z.coerce.number() };
 
-      expect(() =>
-        buildEnv({ PORT: z.coerce.number() }, () => "", {
-          emptyStringAsUndefined: true,
-        })
-      ).toThrow('Environment variable "PORT" is not defined');
+      expect(() => buildEnv({ PORT: z.coerce.number() }, () => "")).toThrow(
+        'Environment variable "PORT" is not defined'
+      );
 
       const error = thrownError(() =>
-        buildEnv(schemas, () => "", {
-          emptyStringAsUndefined: true,
-          errorMode: "all",
-        })
+        buildEnv(schemas, () => "", { errorMode: "all" })
       );
 
       expect(error).toBeInstanceOf(EnvValidationError);
@@ -143,8 +142,7 @@ describe("buildEnv", () => {
             OFF: z.boolean(),
             NULL: z.null(),
           },
-          read(values),
-          { emptyStringAsUndefined: true }
+          read(values)
         )
       ).toEqual(values);
     });
@@ -152,7 +150,6 @@ describe("buildEnv", () => {
     it("applies when validation is skipped", () => {
       expect(
         buildEnv({ PORT: z.coerce.number() }, () => "", {
-          emptyStringAsUndefined: true,
           skipValidation: true,
         })
       ).toEqual({ PORT: undefined });

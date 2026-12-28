@@ -65,11 +65,11 @@ describe("createNextEnv", () => {
   it("passes options on", () => {
     expect(
       createNextEnv(
-        { NEXT_PUBLIC_PORT: z.coerce.number().default(3000) },
-        { NEXT_PUBLIC_PORT: "" },
-        { emptyStringAsUndefined: true }
+        { NEXT_PUBLIC_BASE_PATH: z.string() },
+        { NEXT_PUBLIC_BASE_PATH: "" },
+        { emptyStringAsUndefined: false }
       )
-    ).toEqual({ NEXT_PUBLIC_PORT: 3000 });
+    ).toEqual({ NEXT_PUBLIC_BASE_PATH: "" });
   });
 
   it("infers parsed values, and only readable ones on the client", () => {

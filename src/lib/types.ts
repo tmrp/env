@@ -26,7 +26,8 @@ export type Options<TKey extends string = string> = {
   };
   /**
    * Treat empty strings, such as `PORT=` in a `.env` file, as missing, so
-   * defaults and optional schemas apply. Off by default.
+   * defaults and optional schemas apply. On by default. Pass `false` to give
+   * empty strings to the schemas.
    */
   emptyStringAsUndefined?: boolean;
   /** Collect all schema validation issues, or stop at the first (default). */
