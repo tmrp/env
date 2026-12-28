@@ -52,6 +52,10 @@
       "types": "./dist/runtime/netlify/create-netlify-env.d.ts",
       "default": "./dist/runtime/netlify/create-netlify-env.js"
     },
+    "./next": {
+      "types": "./dist/runtime/next/create-next-env.d.ts",
+      "default": "./dist/runtime/next/create-next-env.js"
+    },
     "./node": {
       "types": "./dist/runtime/node/create-node-env.d.ts",
       "default": "./dist/runtime/node/create-node-env.js"
