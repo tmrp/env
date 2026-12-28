@@ -17,6 +17,11 @@ export type Options = {
   debug?: {
     skipValidationWarning?: boolean;
   };
+  /**
+   * Treat empty strings, such as `PORT=` in a `.env` file, as missing, so
+   * defaults and optional schemas apply. Off by default.
+   */
+  emptyStringAsUndefined?: boolean;
   /** Collect all schema validation issues, or stop at the first (default). */
   errorMode?: "all" | "first";
   isServer?: boolean;

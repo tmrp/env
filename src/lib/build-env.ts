@@ -33,7 +33,9 @@ export function buildEnv<
       return [key, undefined] as const;
     }
 
-    const value = readValue(key, readRuntimeEnv);
+    const rawValue = readValue(key, readRuntimeEnv);
+    const value =
+      options?.emptyStringAsUndefined && rawValue === "" ? undefined : rawValue;
 
     return [
       key,
