@@ -8,8 +8,15 @@ export type EnvKeys = Record<string, StandardSchemaV1>;
 
 export type EnvRecord = object;
 
-export type Options = {
-  clientPrefix?: string;
+/** The variable names of a schema object. */
+export type EnvKey<TEnvKeys extends EnvKeys> = Extract<keyof TEnvKeys, string>;
+
+export type Options<TKey extends string = string> = {
+  /**
+   * One or more prefixes of variables that client code can read. Other
+   * variables throw when they are read on the client, unless they are `shared`.
+   */
+  clientPrefix?: readonly string[] | string;
   /**
    * @deprecated Has no effect. Values are typed as `unknown` when
    * `skipValidation` is the literal `true`.
@@ -24,11 +31,17 @@ export type Options = {
   emptyStringAsUndefined?: boolean;
   /** Collect all schema validation issues, or stop at the first (default). */
   errorMode?: "all" | "first";
+  /** Whether this is the server. Defaults to whether `window` is absent. */
   isServer?: boolean;
+  /**
+   * Variables without a client prefix that client code can also read, such as
+   * `NODE_ENV`. Without `clientPrefix`, client code can read only these.
+   */
+  shared?: readonly TKey[];
   /**
    * Return raw values without parsing them. A literal `true` types every value
    * as `unknown`. A condition keeps the parsed types, which are only accurate
-   * when validation runs.
+   * when validation runs. Server variables are `undefined` on the client.
    */
   skipValidation?: boolean;
 };
@@ -53,35 +66,44 @@ type UnvalidatedEnv<TEnvKeys extends EnvKeys> = {
   [K in keyof TEnvKeys]: unknown;
 };
 
-/**
- * Models client-prefix filtering. Keys without the prefix are `undefined` on
- * the client, and possibly `undefined` when the runtime is only known later.
- * Distributes over the prefix, so a union covers every possible result.
- */
-type FilteredEnv<
-  TEnv,
-  TClientPrefix extends string | undefined,
-  TIsServer extends boolean | undefined,
-> = TClientPrefix extends undefined
-  ? TEnv
-  : {
-      [K in keyof TEnv]: string extends TClientPrefix
-        ? TEnv[K] | undefined
-        : K extends `${TClientPrefix}${string}`
-          ? TEnv[K]
-          : IsExactly<TIsServer, false> extends true
-            ? undefined
-            : TEnv[K] | undefined;
-    };
+type ElementOf<T> = T extends ReadonlyArray<infer TElement> ? TElement : T;
 
+/** False when an option is absent, or might be. */
+type IsSet<T> =
+  IsExactly<T, undefined> extends true
+    ? false
+    : [T] extends [string]
+      ? true
+      : false;
+
+/**
+ * The values that client code can read. Nothing is filtered when it is not
+ * certain that `clientPrefix` or `shared` is set.
+ */
+type ClientEnv<TEnv, TPrefix, TShared> = true extends
+  IsSet<TPrefix> | IsSet<TShared>
+  ? {
+      [
+        K in keyof TEnv as K extends
+          `${Extract<TPrefix, string>}${string}` | Extract<TShared, string>
+          ? K
+          : never
+      ]: TEnv[K];
+    }
+  : TEnv;
+
+/**
+ * Server values are left out only when this is certainly the client. Otherwise
+ * they keep their type, because reading them returns the value or throws.
+ */
 type EnvForOneOptions<TEnv, TOptions extends Options | undefined> =
-  IsExactly<OptionValue<TOptions, "isServer">, true> extends true
-    ? TEnv
-    : FilteredEnv<
+  IsExactly<OptionValue<TOptions, "isServer">, false> extends true
+    ? ClientEnv<
         TEnv,
-        OptionValue<TOptions, "clientPrefix">,
-        OptionValue<TOptions, "isServer">
-      >;
+        ElementOf<OptionValue<TOptions, "clientPrefix">>,
+        ElementOf<OptionValue<TOptions, "shared">>
+      >
+    : TEnv;
 
 export type EnvForOptions<
   TEnvKeys extends EnvKeys,

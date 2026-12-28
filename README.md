@@ -331,17 +331,16 @@ const env = createImportMetaEnv(
 );
 ```
 
-### Client-exposed Variables (`clientPrefix`)
+### Client Access
 
 When the same env module runs on both the server and the client, server-only
-variables are not available on the client and would fail validation there. Pass
-`clientPrefix` to validate only the keys that start with it on the client.
+variables are not available on the client. Say which variables client code can
+read, with one or both of these options:
 
-Bundlers such as Next.js only replace literal references like
-`process.env.NEXT_PUBLIC_API_URL`, so list the values explicitly with
-`createRecordEnv`. `createEnv` and `createNodeEnv` look keys up by name, which
-bundlers cannot replace, so client-exposed variables would be missing in the
-browser.
+- `clientPrefix`: one or more prefixes, such as `"NEXT_PUBLIC_"` or
+  `["NEXT_PUBLIC_", "EXPO_PUBLIC_"]`.
+- `shared`: variables without a prefix that both sides can read, such as
+  `NODE_ENV`.
 
 ```ts
 import { createRecordEnv } from "@tmrp/env/record";
@@ -350,26 +349,36 @@ import * as z from "zod";
 export const env = createRecordEnv(
   {
     DATABASE_URL: z.string(), // Server-only
-    NEXT_PUBLIC_API_URL: z.url(), // Client-exposed
+    NEXT_PUBLIC_API_URL: z.url(),
+    NODE_ENV: z.enum(["development", "test", "production"]),
   },
   {
     DATABASE_URL: process.env.DATABASE_URL,
     NEXT_PUBLIC_API_URL: process.env.NEXT_PUBLIC_API_URL,
+    NODE_ENV: process.env.NODE_ENV,
   },
-  { clientPrefix: "NEXT_PUBLIC_" }
+  { clientPrefix: "NEXT_PUBLIC_", shared: ["NODE_ENV"] }
 );
 
-env.NEXT_PUBLIC_API_URL; // string
-env.DATABASE_URL; // string | undefined
+env.DATABASE_URL; // string on the server, throws on the client
+env.NEXT_PUBLIC_API_URL; // string on both sides
 ```
 
-The client is detected by the presence of `window` on `globalThis`; pass
-`isServer` to override this. On the client, keys without the prefix are not read
-or validated and return `undefined`.
+On the client, all other variables are neither read nor validated, and reading
+one throws
+`Environment variable "DATABASE_URL" is only available on the server`. They are
+left out when you spread, serialize, or print `env`.
 
-Keys without the prefix are typed as possibly `undefined`, because the module
-can run on either side. In a server-only module, pass `isServer: true` to get
-their exact types.
+These options do not make a value available to the client. Bundlers such as
+Next.js do that by replacing literal references like
+`process.env.NEXT_PUBLIC_API_URL`, so list the values explicitly with
+`createRecordEnv`. `createEnv` and `createNodeEnv` look keys up by name, which
+bundlers cannot replace, so the variables would be missing in the browser.
+
+The client is detected by the presence of `window` on `globalThis`. Pass
+`isServer` to override this, for example in server tests that run in jsdom. With
+the literal `isServer: false`, server-only variables are also left out of the
+type.
 
 ## Defining Schemas
 
@@ -506,7 +515,8 @@ export const env = createEnv(
 ```
 
 When `skipValidation` is enabled, missing variables are returned as `undefined`
-instead of throwing, and existing values are returned raw. Parsing, validation,
+instead of throwing, and existing values are returned raw. Server-only variables
+are `undefined` on the client instead of throwing. Parsing, validation,
 coercion, transforms, and defaults are not applied.
 
 When `skipValidation` is a condition, as above, values keep their parsed types
@@ -604,11 +614,11 @@ value in their default messages, such as `Invalid URL: Received "..."`. Set your
 own message on schemas for secrets.
 
 Optional values, defaults, coercion, and transforms retain their normal
-behavior. Client-prefix filtering happens before reading or validating a
-variable, and `skipValidation: true` bypasses parsing and aggregation. Read
-failures and exceptions thrown by schema callbacks still stop creation
-immediately using the existing error behavior; they are not collected as
-validation issues.
+behavior. [Client access](#client-access) is decided before reading or
+validating a variable, and `skipValidation: true` bypasses parsing and
+aggregation. Read failures and exceptions thrown by schema callbacks still stop
+creation immediately using the existing error behavior; they are not collected
+as validation issues.
 
 ## Example `.env`
 
@@ -627,10 +637,11 @@ Reads variables from the detected supported runtime and validates them.
 
 ```ts
 type Options = {
-  clientPrefix?: string;
+  clientPrefix?: string | readonly string[];
   emptyStringAsUndefined?: boolean;
   errorMode?: "all" | "first";
   isServer?: boolean;
+  shared?: readonly string[]; // Keys of `envKeys`
   skipValidation?: boolean;
 };
 
@@ -641,8 +652,8 @@ function createEnv<
 ```
 
 `EnvForOptions` returns parsed schema outputs, or `unknown` raw values when
-`skipValidation` is the literal `true`. It includes `undefined` for keys that
-client-prefix filtering can remove.
+`skipValidation` is the literal `true`. With the literal `isServer: false`, it
+leaves out the variables that client code cannot read.
 
 Use this from `@tmrp/env`.
 

@@ -1,6 +1,6 @@
 import type { EnvValidationIssue } from "./env-validation-error.js";
 import type { StandardSchemaV1 } from "./standard-schema.js";
-import type { EnvForOptions, EnvKeys, Options } from "./types.js";
+import type { EnvForOptions, EnvKey, EnvKeys, Options } from "./types.js";
 
 import {
   EnvValidationError,
@@ -14,25 +14,19 @@ import { validate } from "./validate.js";
  */
 export function buildEnv<
   const TEnvKeys extends EnvKeys,
-  const TOptions extends Options | undefined = undefined,
+  const TOptions extends Options<EnvKey<TEnvKeys>> | undefined = undefined,
 >(
   envKeys: TEnvKeys,
   readRuntimeEnv: (key: string) => unknown,
   options?: TOptions
 ) {
-  const isServer = options?.isServer ?? !("window" in globalThis);
-  const clientPrefix = options?.clientPrefix;
+  const isReadable = createAccessCheck(options);
+  const readableKeys = Object.entries(envKeys).filter(([key]) =>
+    isReadable(key)
+  );
   const issues: EnvValidationIssue[] = [];
 
-  const entries = Object.entries(envKeys).map(([key, schema]) => {
-    if (
-      !isServer &&
-      clientPrefix !== undefined &&
-      !key.startsWith(clientPrefix)
-    ) {
-      return [key, undefined] as const;
-    }
-
+  const entries = readableKeys.map(([key, schema]) => {
     const rawValue = readValue(key, readRuntimeEnv);
     const value =
       options?.emptyStringAsUndefined && rawValue === "" ? undefined : rawValue;
@@ -49,7 +43,45 @@ export function buildEnv<
     throw new EnvValidationError(issues);
   }
 
-  return Object.fromEntries(entries) as EnvForOptions<TEnvKeys, TOptions>;
+  const env = Object.fromEntries(entries);
+
+  if (!options?.skipValidation) {
+    for (const key of Object.keys(envKeys)) {
+      if (!isReadable(key)) {
+        throwOnRead(env, key);
+      }
+    }
+  }
+
+  return env as EnvForOptions<TEnvKeys, TOptions>;
+}
+
+/** Decides which variables this side can read. The server can read them all. */
+function createAccessCheck(options: Options | undefined) {
+  const { clientPrefix, shared } = options ?? {};
+  const isServer = options?.isServer ?? !("window" in globalThis);
+
+  if (isServer || (clientPrefix === undefined && shared === undefined)) {
+    return () => true;
+  }
+
+  const prefixes =
+    typeof clientPrefix === "string" ? [clientPrefix] : (clientPrefix ?? []);
+
+  return (key: string) =>
+    prefixes.some((prefix) => key.startsWith(prefix)) ||
+    (shared?.includes(key) ?? false);
+}
+
+/** Not enumerable, so that copying or printing `env` does not throw. */
+function throwOnRead(env: object, key: string) {
+  Object.defineProperty(env, key, {
+    get() {
+      throw new Error(
+        `Environment variable "${key}" is only available on the server`
+      );
+    },
+  });
 }
 
 function readValue(key: string, readRuntimeEnv: (key: string) => unknown) {

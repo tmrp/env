@@ -57,9 +57,7 @@ describe("creator return types", () => {
       SECRET: string;
     }>();
     expectTypeOf(createOnClient).returns.toEqualTypeOf<{
-      PORT: undefined;
       PUBLIC_URL: string;
-      SECRET: undefined;
     }>();
     expectTypeOf(createSkipped).returns.toEqualTypeOf<{
       PORT: unknown;
@@ -106,14 +104,15 @@ describe("creator return types", () => {
     }>();
   });
 
-  it("includes undefined when options are only known at runtime", () => {
-    const options: Options = {};
+  it("returns parsed schema outputs when options are only known at runtime", () => {
+    const options: Options<keyof typeof schemas> = {};
     const create = () => createEnv(schemas, options);
-    const readPort = () => create().PORT;
-    const readPublicUrl = () => create().PUBLIC_URL;
 
-    expectTypeOf(readPort).returns.toEqualTypeOf<number | undefined>();
-    expectTypeOf(readPublicUrl).returns.toEqualTypeOf<string | undefined>();
+    expectTypeOf(create).returns.toEqualTypeOf<{
+      PORT: number;
+      PUBLIC_URL: string;
+      SECRET: string;
+    }>();
   });
 
   it("keeps legacy debug options type-safe when validation is skipped", () => {
@@ -130,86 +129,90 @@ describe("creator return types", () => {
     }>();
   });
 
-  it("includes only prefixed values on the client", () => {
+  it("returns parsed server values when the runtime is inferred", () => {
     const create = () =>
-      createEnv(schemas, {
-        clientPrefix: "PUBLIC_",
-        isServer: false,
-      });
-
-    expectTypeOf(create).returns.toEqualTypeOf<{
-      PORT: undefined;
-      PUBLIC_URL: string;
-      SECRET: undefined;
-    }>();
-  });
-
-  it("includes undefined for server values when the runtime is inferred", () => {
-    const create = () => createEnv(schemas, { clientPrefix: "PUBLIC_" });
+      createEnv(schemas, { clientPrefix: "PUBLIC_", shared: ["PORT"] });
     const isServer = true as boolean;
     const createDynamic = () =>
       createEnv(schemas, { clientPrefix: "PUBLIC_", isServer });
 
     expectTypeOf(create).returns.toEqualTypeOf<{
-      PORT: number | undefined;
+      PORT: number;
       PUBLIC_URL: string;
-      SECRET: string | undefined;
+      SECRET: string;
     }>();
     expectTypeOf(createDynamic).returns.toEqualTypeOf<{
-      PORT: number | undefined;
+      PORT: number;
       PUBLIC_URL: string;
-      SECRET: string | undefined;
+      SECRET: string;
     }>();
   });
 
-  it("keeps server values when the client prefix can be absent", () => {
-    const clientPrefix = "PUBLIC_" as "PUBLIC_" | undefined;
-    const create = () => createEnv(schemas, { clientPrefix, isServer: false });
-    const readSecret = () => create().SECRET;
-    const readPublicUrl = () => create().PUBLIC_URL;
-
-    expectTypeOf(readSecret).returns.toEqualTypeOf<string | undefined>();
-    expectTypeOf(readPublicUrl).returns.toEqualTypeOf<string>();
-  });
-
-  it("includes undefined for every possible client prefix", () => {
-    const clientPrefix = "PUBLIC_" as "OTHER_" | "PUBLIC_";
+  it("leaves server values out on the client", () => {
     const create = () =>
-      createEnv(schemas, {
-        clientPrefix,
-        isServer: false,
-      });
-    const readPublicUrl = () => create().PUBLIC_URL;
-
-    expectTypeOf(readPublicUrl).returns.toEqualTypeOf<string | undefined>();
-  });
-
-  it("models client filtering when validation is skipped", () => {
-    const create = () =>
+      createEnv(schemas, { clientPrefix: "PUBLIC_", isServer: false });
+    const createSkipped = () =>
       createEnv(schemas, {
         clientPrefix: "PUBLIC_",
         isServer: false,
         skipValidation: true,
       });
 
-    expectTypeOf(create).returns.toEqualTypeOf<{
-      PORT: undefined;
+    expectTypeOf(create).returns.toEqualTypeOf<{ PUBLIC_URL: string }>();
+    expectTypeOf(createSkipped).returns.toEqualTypeOf<{
       PUBLIC_URL: unknown;
-      SECRET: undefined;
     }>();
   });
 
-  it("allows server values when skipped validation uses inferred runtime", () => {
-    const create = () =>
+  it("includes shared values and every prefix on the client", () => {
+    const createShared = () =>
       createEnv(schemas, {
         clientPrefix: "PUBLIC_",
-        skipValidation: true,
+        isServer: false,
+        shared: ["PORT"],
       });
+    const createOnlyShared = () =>
+      createEnv(schemas, { isServer: false, shared: ["PORT"] });
+    const createSeveral = () =>
+      createEnv(schemas, { clientPrefix: ["PUBLIC_", "SEC"], isServer: false });
 
-    expectTypeOf(create).returns.toEqualTypeOf<{
-      PORT: unknown;
-      PUBLIC_URL: unknown;
-      SECRET: unknown;
+    expectTypeOf(createShared).returns.toEqualTypeOf<{
+      PORT: number;
+      PUBLIC_URL: string;
     }>();
+    expectTypeOf(createOnlyShared).returns.toEqualTypeOf<{ PORT: number }>();
+    expectTypeOf(createSeveral).returns.toEqualTypeOf<{
+      PUBLIC_URL: string;
+      SECRET: string;
+    }>();
+  });
+
+  it("keeps every value the client might be able to read", () => {
+    const wide = "PUBLIC_" as string;
+    const absent = "PUBLIC_" as "PUBLIC_" | undefined;
+    const createWide = () =>
+      createEnv(schemas, { clientPrefix: wide, isServer: false });
+    const createAbsent = () =>
+      createEnv(schemas, { clientPrefix: absent, isServer: false });
+    const createUnfiltered = () => createEnv(schemas, { isServer: false });
+
+    for (const create of [createWide, createAbsent, createUnfiltered]) {
+      expectTypeOf(create).returns.toEqualTypeOf<{
+        PORT: number;
+        PUBLIC_URL: string;
+        SECRET: string;
+      }>();
+    }
+  });
+
+  it("rejects shared keys that are not in the schema", () => {
+    // @ts-expect-error -- "PROT" is a typo.
+    const create = () => createEnv(schemas, { shared: ["PROT"] });
+    const createRecord = () =>
+      // @ts-expect-error -- "PROT" is a typo.
+      createRecordEnv(schemas, {}, { shared: ["PROT"] });
+
+    expectTypeOf(create).toBeFunction();
+    expectTypeOf(createRecord).toBeFunction();
   });
 });

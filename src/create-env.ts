@@ -1,4 +1,4 @@
-import type { EnvKeys, Options } from "./lib/types.js";
+import type { EnvKey, EnvKeys, Options } from "./lib/types.js";
 
 import { buildEnv } from "./lib/build-env.js";
 import { readRuntimeEnv } from "./lib/read-runtime-env.js";
@@ -38,7 +38,7 @@ import { readRuntimeEnv } from "./lib/read-runtime-env.js";
  */
 export function createEnv<
   const TEnvKeys extends EnvKeys,
-  const TOptions extends Options | undefined = undefined,
+  const TOptions extends Options<EnvKey<TEnvKeys>> | undefined = undefined,
 >(envKeys: TEnvKeys, options?: TOptions) {
   return buildEnv(envKeys, readRuntimeEnv, options);
 }
