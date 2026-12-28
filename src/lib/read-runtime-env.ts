@@ -1,75 +1,41 @@
-import {
-  BrowserAppConfigRuntimeGlobalsSchema,
-  BrowserEnvRuntimeGlobalsSchema,
-} from "../runtime/browser/lib/schema.js";
-import { BunRuntimeGlobalsSchema } from "../runtime/bun/lib/schema.js";
-import { CloudflareRuntimeGlobalsSchema } from "../runtime/cloudflare/lib/schema.js";
-import { DenoRuntimeGlobalsSchema } from "../runtime/deno/lib/schema.js";
-import { ImportMetaRuntimeGlobalsSchema } from "../runtime/import-meta/lib/schema.js";
-import { NetlifyRuntimeGlobalsSchema } from "../runtime/netlify/lib/schema.js";
-import { NodeRuntimeGlobalsSchema } from "../runtime/node/lib/schema.js";
 import { readRecordEnv } from "../runtime/record/lib/read-record-env.js";
-import { VercelEdgeRuntimeGlobalsSchema } from "../runtime/vercel/lib/schema.js";
-import { parseRuntimeGlobal } from "./parse-runtime-global.js";
+import {
+  getBunEnv,
+  getDenoEnv,
+  getGlobalRecord,
+  getNodeEnv,
+  isVercelEdge,
+} from "./detect-runtime.js";
 
 export const readRuntimeEnv = (env: string): unknown => {
-  const bunGlobal = parseRuntimeGlobal(BunRuntimeGlobalsSchema);
+  const bunEnv = getBunEnv();
 
-  if (bunGlobal?.Bun) {
-    return readRecordEnv(env, bunGlobal.Bun.env);
+  if (bunEnv) {
+    return readRecordEnv(env, bunEnv);
   }
 
-  if (parseRuntimeGlobal(VercelEdgeRuntimeGlobalsSchema)?.EdgeRuntime) {
-    const nodeGlobal = parseRuntimeGlobal(NodeRuntimeGlobalsSchema);
+  // Netlify and Vercel Edge also provide their variables on `process.env`.
+  const nodeEnv = getNodeEnv();
 
-    return nodeGlobal?.process
-      ? readRecordEnv(env, nodeGlobal.process.env)
-      : undefined;
+  if (nodeEnv) {
+    return readRecordEnv(env, nodeEnv);
   }
 
-  const netlifyGlobal = parseRuntimeGlobal(NetlifyRuntimeGlobalsSchema);
-
-  if (netlifyGlobal?.process?.env.NETLIFY) {
-    return readRecordEnv(env, netlifyGlobal.process.env);
+  if (isVercelEdge()) {
+    return undefined;
   }
 
-  const nodeGlobal = parseRuntimeGlobal(NodeRuntimeGlobalsSchema);
+  const denoEnv = getDenoEnv();
 
-  if (nodeGlobal?.process) {
-    return readRecordEnv(env, nodeGlobal.process.env);
+  if (denoEnv) {
+    return denoEnv.get(env) ?? undefined;
   }
 
-  const denoGlobal = parseRuntimeGlobal(DenoRuntimeGlobalsSchema);
+  const record =
+    getGlobalRecord("__CLOUDFLARE_ENV__") ??
+    getGlobalRecord("__IMPORT_META_ENV__") ??
+    getGlobalRecord("__APP_CONFIG__") ??
+    getGlobalRecord("__ENV__");
 
-  if (denoGlobal?.Deno) {
-    return denoGlobal.Deno.env.get(env) ?? undefined;
-  }
-
-  const cloudflareGlobal = parseRuntimeGlobal(CloudflareRuntimeGlobalsSchema);
-
-  if (cloudflareGlobal?.__CLOUDFLARE_ENV__) {
-    return readRecordEnv(env, cloudflareGlobal.__CLOUDFLARE_ENV__);
-  }
-
-  const importMetaGlobal = parseRuntimeGlobal(ImportMetaRuntimeGlobalsSchema);
-
-  if (importMetaGlobal?.__IMPORT_META_ENV__) {
-    return readRecordEnv(env, importMetaGlobal.__IMPORT_META_ENV__);
-  }
-
-  const appConfigGlobal = parseRuntimeGlobal(
-    BrowserAppConfigRuntimeGlobalsSchema
-  );
-
-  if (appConfigGlobal?.__APP_CONFIG__) {
-    return readRecordEnv(env, appConfigGlobal.__APP_CONFIG__);
-  }
-
-  const browserEnvGlobal = parseRuntimeGlobal(BrowserEnvRuntimeGlobalsSchema);
-
-  if (browserEnvGlobal?.__ENV__) {
-    return readRecordEnv(env, browserEnvGlobal.__ENV__);
-  }
-
-  return undefined;
+  return record && readRecordEnv(env, record);
 };

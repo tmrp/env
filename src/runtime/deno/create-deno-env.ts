@@ -12,14 +12,15 @@ import { readDenoEnv } from "./lib/read-deno-env.js";
  * @example
  * ```ts
  * import { createDenoEnv } from "@tmrp/env/deno";
- * import z from "zod";
+ * import * as z from "zod";
  *
  * const env = createDenoEnv({
  *   API_TOKEN: z.string().min(1),
  * });
  * ```
  *
- * @param envKeys Environment variable names mapped to Zod schemas.
+ * @param envKeys Environment variable names mapped to schemas from Zod or any
+ *   other Standard Schema validator.
  * @param options Parsing options. Set `skipValidation` to return raw values and
  *   `undefined` for unavailable variables instead of throwing, such as during CI
  *   or build steps where runtime env vars are not present.

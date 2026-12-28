@@ -1,4 +1,4 @@
-import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeAll, describe, expect, it } from "vitest";
 
 import {
   clearRuntimeGlobals,
@@ -6,7 +6,6 @@ import {
   saveRuntimeGlobals,
   useRuntimeGlobals,
 } from "../../__tests__/runtime-globals.js";
-import { BunRuntimeGlobalsSchema } from "../../runtime/bun/lib/schema.js";
 import { readRuntimeEnv } from "../read-runtime-env.js";
 
 beforeAll(() => {
@@ -90,16 +89,16 @@ describe("readRuntimeEnv", () => {
     expect(readRuntimeEnv("NAME")).toBe(" node ");
   });
 
-  it("continues when a runtime candidate parser throws", () => {
+  it("continues when a higher-priority global getter throws", () => {
     useRuntimeGlobals({ process: { env: { NAME: " node " } } });
-    const safeParse = vi
-      .spyOn(BunRuntimeGlobalsSchema, "safeParse")
-      .mockImplementation(() => {
+    Object.defineProperty(globalThis, "Bun", {
+      configurable: true,
+      get: () => {
         throw new Error("boom");
-      });
+      },
+    });
 
     expect(readRuntimeEnv("NAME")).toBe(" node ");
-    safeParse.mockRestore();
   });
 
   it("continues to a browser fallback when a global getter throws", () => {

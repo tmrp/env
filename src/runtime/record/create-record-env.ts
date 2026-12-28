@@ -7,13 +7,13 @@ import { readRecordEnv } from "./lib/read-record-env.js";
  * Creates a typed environment object from any explicit object.
  *
  * Use this when environment values are passed to your code rather than exposed
- * through a runtime global. Values are passed to Zod as-is: string values keep
- * their surrounding whitespace, and non-string values are passed directly.
+ * through a runtime global. Values are passed to the schema as-is: string values
+ * keep their surrounding whitespace, and non-string values are passed directly.
  *
  * @example
  * ```ts
  * import { createRecordEnv } from "@tmrp/env/record";
- * import z from "zod";
+ * import * as z from "zod";
  *
  * const env = createRecordEnv(
  *   {
@@ -24,7 +24,8 @@ import { readRecordEnv } from "./lib/read-record-env.js";
  * );
  * ```
  *
- * @param envKeys Environment variable names mapped to Zod schemas.
+ * @param envKeys Environment variable names mapped to schemas from Zod or any
+ *   other Standard Schema validator.
  * @param record Object to read values from.
  * @param options Parsing options. Set `skipValidation` to return raw values and
  *   `undefined` for unavailable values instead of throwing, such as during CI or

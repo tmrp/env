@@ -1,10 +1,10 @@
-import type { z, ZodType } from "zod";
+import type { InferOutput, StandardSchemaV1 } from "./standard-schema.js";
 
 export type Env<TEnvKeys extends EnvKeys> = {
-  [K in keyof TEnvKeys]: z.infer<TEnvKeys[K]>;
+  [K in keyof TEnvKeys]: InferOutput<TEnvKeys[K]>;
 };
 
-export type EnvKeys = Record<string, ZodType>;
+export type EnvKeys = Record<string, StandardSchemaV1>;
 
 export type EnvRecord = object;
 

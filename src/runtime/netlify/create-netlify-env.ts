@@ -11,7 +11,7 @@ import { createRecordEnv } from "../record/create-record-env.js";
  * @example
  * ```ts
  * import { createNetlifyEnv } from "@tmrp/env/netlify";
- * import z from "zod";
+ * import * as z from "zod";
  *
  * const env = createNetlifyEnv(
  *   { API_URL: z.url() },
@@ -19,7 +19,8 @@ import { createRecordEnv } from "../record/create-record-env.js";
  * );
  * ```
  *
- * @param envKeys Environment variable names mapped to Zod schemas.
+ * @param envKeys Environment variable names mapped to schemas from Zod or any
+ *   other Standard Schema validator.
  * @param env Netlify env object to read values from.
  * @param options Parsing options. Set `skipValidation` to return raw values and
  *   `undefined` for unavailable values instead of throwing, such as during CI or

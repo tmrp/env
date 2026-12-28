@@ -12,7 +12,7 @@ import { createRecordEnv } from "../record/create-record-env.js";
  * @example
  * ```ts
  * import { createCloudflareEnv } from "@tmrp/env/cloudflare";
- * import z from "zod";
+ * import * as z from "zod";
  *
  * export default {
  *   fetch(request: Request, bindings: Record<string, unknown>) {
@@ -26,7 +26,8 @@ import { createRecordEnv } from "../record/create-record-env.js";
  * };
  * ```
  *
- * @param envKeys Binding names mapped to Zod schemas.
+ * @param envKeys Binding names mapped to schemas from Zod or any
+ *   other Standard Schema validator.
  * @param bindings Cloudflare Worker bindings object.
  * @param options Parsing options. Set `skipValidation` to return raw values and
  *   `undefined` for unavailable bindings instead of throwing, such as during CI
