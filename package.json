@@ -60,6 +60,10 @@
       "types": "./dist/runtime/node/create-node-env.d.ts",
       "default": "./dist/runtime/node/create-node-env.js"
     },
+    "./presets": {
+      "types": "./dist/presets.d.ts",
+      "default": "./dist/presets.js"
+    },
     "./record": {
       "types": "./dist/runtime/record/create-record-env.d.ts",
       "default": "./dist/runtime/record/create-record-env.js"
