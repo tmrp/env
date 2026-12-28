@@ -277,9 +277,10 @@ const env = createRecordEnv(
 );
 ```
 
-Values are passed to the schema as-is: string values keep their surrounding
-whitespace, and non-string values are passed directly, which is useful for
-framework-provided booleans or platform bindings.
+[Empty strings](#empty-strings) count as missing. Other values are passed to the
+schema as-is: string values keep their surrounding whitespace, and non-string
+values are passed directly, which is useful for framework-provided booleans or
+platform bindings.
 
 ### Cloudflare Workers
 
@@ -597,37 +598,45 @@ If `REQUIRED_TOKEN` is missing, creation fails immediately. The other two
 variables can be omitted: `OPTIONAL_TOKEN` becomes `undefined` and `LOG_LEVEL`
 becomes `"info"`.
 
+Use `z.string()` rather than `z.coerce.string()`, which turns a missing value
+into the text `"undefined"`.
+
 Explicit record-based runtimes also pass `null` through to the schema, allowing
 schemas such as `z.string().nullable()` to handle it.
 
 ## Empty Strings
 
-A line like `PORT=` in a `.env` file sets the variable to an empty string, which
-is not the same as leaving it out. By default the schema receives that empty
-string, so `z.coerce.number()` turns it into `0` and defaults do not apply.
-
-Pass `emptyStringAsUndefined` to treat empty strings as missing. This is
-recommended for new projects:
+A line like `PORT=` in a `.env` file sets the variable to an empty string.
+Creators treat it as missing, so defaults and optional schemas apply:
 
 ```ts
 import { createEnv } from "@tmrp/env";
 import * as z from "zod";
 
-const env = createEnv(
-  {
-    PORT: z.coerce.number().default(3000),
-    SENTRY_DSN: z.url().optional(),
-  },
-  { emptyStringAsUndefined: true }
-);
+const env = createEnv({
+  PORT: z.coerce.number().default(3000),
+  SENTRY_DSN: z.url().optional(),
+});
 ```
 
 With `PORT=` and `SENTRY_DSN=`, `env.PORT` is `3000` and `env.SENTRY_DSN` is
 `undefined`. A required variable that is empty fails as not defined.
 
 Only exact empty strings count, so values with whitespace are kept. The original
-env object is not changed. The option also applies when `skipValidation` is
-enabled.
+env object is not changed. This also applies when `skipValidation` is enabled.
+
+To give empty strings to your schemas instead, turn `emptyStringAsUndefined`
+off:
+
+```ts
+import { createEnv } from "@tmrp/env";
+import * as z from "zod";
+
+const env = createEnv(
+  { BASE_PATH: z.string() },
+  { emptyStringAsUndefined: false }
+);
+```
 
 ## Skipping Validation
 
@@ -773,7 +782,7 @@ Reads variables from the detected supported runtime and validates them.
 ```ts
 type Options = {
   clientPrefix?: string | readonly string[];
-  emptyStringAsUndefined?: boolean;
+  emptyStringAsUndefined?: boolean; // Default: true
   errorMode?: "all" | "first";
   extends?: readonly object[]; // Env objects from other creators
   isServer?: boolean;
@@ -961,8 +970,8 @@ src/
 
 ## Notes And Limitations
 
-- String values are passed to the schema as-is; surrounding whitespace is not
-  trimmed.
+- Empty strings count as missing by default. Other string values are passed to
+  the schema as-is; surrounding whitespace is not trimmed.
 - Reads and validation are synchronous. Asynchronous schemas throw.
 - The package validates configuration at creation time, not lazily.
 - Runtime global values are usually strings; explicit records can also pass

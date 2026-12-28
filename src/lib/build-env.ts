@@ -30,7 +30,9 @@ export function buildEnv<
   const entries = readableKeys.map(([key, schema]) => {
     const rawValue = readValue(key, readRuntimeEnv);
     const value =
-      options?.emptyStringAsUndefined && rawValue === "" ? undefined : rawValue;
+      rawValue === "" && (options?.emptyStringAsUndefined ?? true)
+        ? undefined
+        : rawValue;
 
     return [
       key,
