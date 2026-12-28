@@ -1,6 +1,6 @@
 import type { EnvKeys, Options } from "../../lib/types.js";
 
-import { createEnvEffect } from "../../effects/create-env-effect.js";
+import { buildEnv } from "../../lib/build-env.js";
 import { readDenoEnv } from "./lib/read-deno-env.js";
 
 /**
@@ -31,5 +31,5 @@ export function createDenoEnv<
   const TEnvKeys extends EnvKeys,
   const TOptions extends Options | undefined = undefined,
 >(envKeys: TEnvKeys, options?: TOptions) {
-  return createEnvEffect(envKeys, readDenoEnv, options);
+  return buildEnv(envKeys, readDenoEnv, options);
 }
