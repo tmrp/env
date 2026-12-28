@@ -57,7 +57,8 @@ routed to manual review.
    human review.
 6. The version PR merge triggers the existing npm publish/provenance and GitHub
    release synchronization workflow. No new npm publishing credentials are
-   added.
+   added. Only that workflow's **Publish To npm** job can publish, and it
+   installs no dependencies.
 
 ## Security policy and manual review
 

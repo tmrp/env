@@ -52,7 +52,12 @@ Releases are automatic — **do not bump the version in `package.json` by hand.*
    `CHANGELOG.md`.
 3. A maintainer reviews and merges the "Version Packages" PR.
 4. Merging it triggers the `Release` workflow again, which **publishes to npm**
-   with [provenance](https://docs.npmjs.com/generating-provenance-statements).
+   with [provenance](https://docs.npmjs.com/generating-provenance-statements)
+   and then creates the git tag and GitHub release.
+
+Lint, tests and the build run in jobs that can't publish. The job that can
+publish only uploads the finished tarball, so keep dependency installs out of
+it.
 
 That's it — no manual `npm publish`, no manual version bumps, no manual
 CHANGELOG edits.
