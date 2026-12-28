@@ -83,7 +83,7 @@
     "test:coverage": "vitest run --coverage",
     "test:runtime": "pnpm test:runtime:node && pnpm test:runtime:bun && pnpm test:runtime:deno",
     "test:runtime:bun": "bun run scripts/runtime-smoke/bun.mjs",
-    "test:runtime:deno": "deno run --no-lock --allow-env --node-modules-dir=auto scripts/runtime-smoke/deno.mjs",
+    "test:runtime:deno": "deno run --no-lock --allow-env --node-modules-dir=manual scripts/runtime-smoke/deno.mjs",
     "test:runtime:node": "node scripts/runtime-smoke/node.mjs",
     "typecheck": "tsc --noEmit",
     "version:packages": "changeset version && pnpm install --lockfile-only && prettier --write \"**/CHANGELOG.md\"",
