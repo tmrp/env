@@ -27,7 +27,8 @@ import { readRuntimeEnv } from "./lib/read-runtime-env.js";
  * });
  * ```
  *
- * @param envKeys Environment variable names mapped to Zod schemas.
+ * @param envKeys Environment variable names mapped to schemas from Zod or any
+ *   other Standard Schema validator.
  * @param options Parsing options. Set `skipValidation` to return raw values and
  *   `undefined` for unavailable variables instead of throwing, such as during CI
  *   or build steps where runtime env vars are not present.

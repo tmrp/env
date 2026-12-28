@@ -1,8 +1,9 @@
-import type { ZodIssue } from "zod";
+import type { StandardIssue } from "./standard-schema.js";
 
 /** A validation issue for one environment variable, without its input value. */
 export type EnvValidationIssue = {
-  code: ZodIssue["code"];
+  /** The validator's code for the issue. Not every validator has one. */
+  code?: string | undefined;
   key: string;
   message: string;
   /** The path within the variable's value; the variable name is in `key`. */
@@ -27,4 +28,22 @@ export class EnvValidationError extends Error {
     this.name = "EnvValidationError";
     this.issues = issues;
   }
+}
+
+/** Keeps only known fields, because validators can attach the raw input. */
+export function toEnvValidationIssue(
+  key: string,
+  issue: StandardIssue
+): EnvValidationIssue {
+  return {
+    key,
+    code:
+      "code" in issue && typeof issue.code === "string"
+        ? issue.code
+        : undefined,
+    path: Array.from(issue.path ?? [], (segment) =>
+      typeof segment === "object" ? segment.key : segment
+    ),
+    message: issue.message,
+  };
 }

@@ -2,7 +2,7 @@
 
 # @tmrp/env
 
-### Type-safe environment variables for TypeScript — validated with [Zod](https://zod.dev/), everywhere your code runs.
+### Type-safe environment variables for TypeScript — validated with [Zod](https://zod.dev/), [Valibot](https://valibot.dev/), [ArkType](https://arktype.io/) or any [Standard Schema](https://standardschema.dev/) library, everywhere your code runs.
 
 [![npm version](https://img.shields.io/npm/v/@tmrp/env?color=%230b7285&label=npm)](https://www.npmjs.com/package/@tmrp/env)
 [![npm downloads](https://img.shields.io/npm/dm/@tmrp/env?color=%230b7285)](https://www.npmjs.com/package/@tmrp/env)
@@ -16,7 +16,7 @@
 ---
 
 `@tmrp/env` reads environment variables from the current runtime or an explicit
-env-like object, validates them with Zod schemas, and returns a strongly typed
+env-like object, validates them with your schemas, and returns a strongly typed
 object for application code. It supports **Node.js, Deno, Bun, Cloudflare
 Workers, Vercel Edge, Netlify**, browser-injected config, and
 `import.meta.env`-based toolchains.
@@ -43,6 +43,7 @@ env.PORT; //    number  ✅ validated at startup
 - [Runtime Entry Points](#runtime-entry-points)
 - [Runtime Usage](#runtime-usage)
 - [Defining Schemas](#defining-schemas)
+- [Other Validators](#other-validators)
 - [Required Values](#required-values)
 - [Skipping Validation](#skipping-validation)
 - [Error Behavior](#error-behavior)
@@ -55,7 +56,8 @@ env.PORT; //    number  ✅ validated at startup
 
 ## Features
 
-- ✅ Validate environment variables with any Zod schema.
+- ✅ Validate environment variables with Zod, Valibot, ArkType, or any other
+  Standard Schema validator.
 - 🧠 Infer TypeScript types directly from your schema definitions.
 - 💥 Fail fast when required environment variables are missing.
 - 📋 Optionally report all schema validation issues together with structured
@@ -74,8 +76,8 @@ env.PORT; //    number  ✅ validated at startup
 pnpm add @tmrp/env zod
 ```
 
-`zod` is a peer dependency, used directly when defining schemas. This package
-has no other runtime dependencies.
+Zod is optional. To use another validator, install that instead; see
+[Other Validators](#other-validators). This package has no dependencies.
 
 Import Zod as a namespace (`import * as z from "zod"`), as the examples here do.
 Bundlers can then leave out the parts you don't use, which `import z from "zod"`
@@ -101,7 +103,7 @@ env.PORT; // number
 
 If a value does not match its schema, `createEnv` throws during initialization.
 Required variables therefore fail fast when missing, while optional and
-defaulted schemas retain their normal Zod behavior.
+defaulted schemas retain their normal behavior.
 
 ## Runtime Entry Points
 
@@ -229,8 +231,8 @@ const env = createRecordEnv(
 );
 ```
 
-Values are passed to Zod as-is: string values keep their surrounding whitespace,
-and non-string values are passed directly, which is useful for
+Values are passed to the schema as-is: string values keep their surrounding
+whitespace, and non-string values are passed directly, which is useful for
 framework-provided booleans or platform bindings.
 
 ### Cloudflare Workers
@@ -371,7 +373,7 @@ their exact types.
 ## Defining Schemas
 
 Pass an object whose keys are environment variable names and whose values are
-Zod schemas.
+schemas.
 
 ```ts
 const env = createEnv({
@@ -393,15 +395,50 @@ env.SECRET_KEY; // string
 
 Runtime global values are usually strings. Use Zod coercion or transforms when
 you need booleans, numbers, dates, JSON parsing, or custom formats. Explicit
-record-based entry points can also pass non-string values directly to Zod.
+record-based entry points can also pass non-string values directly to the
+schema.
 
 For booleans, use `z.stringbool()`. `z.coerce.boolean()` treats every non-empty
 string as `true`, including `"false"` and `"0"`.
 
+## Other Validators
+
+Every creator accepts any library that implements
+[Standard Schema](https://standardschema.dev/), including Zod 3.24+ and Zod
+Mini. Types are inferred from the schemas in the same way.
+
+With Valibot:
+
+```ts
+import { createEnv } from "@tmrp/env";
+import * as v from "valibot";
+
+const env = createEnv({
+  API_URL: v.pipe(v.string(), v.url()),
+  PORT: v.pipe(v.string(), v.transform(Number), v.integer()),
+});
+
+env.PORT; // number
+```
+
+With ArkType:
+
+```ts
+import { createEnv } from "@tmrp/env";
+import { type } from "arktype";
+
+const env = createEnv({
+  API_URL: type("string.url"),
+  PORT: type("string.integer.parse"),
+});
+
+env.PORT; // number
+```
+
 ## Required Values
 
-Missing variables are passed to Zod as `undefined`, so the schema determines
-whether each value is required, optional, or defaulted.
+Missing variables are passed to the schema as `undefined`, so the schema
+determines whether each value is required, optional, or defaulted.
 
 ```ts
 const env = createEnv({
@@ -415,8 +452,8 @@ If `REQUIRED_TOKEN` is missing, creation fails immediately. The other two
 variables can be omitted: `OPTIONAL_TOKEN` becomes `undefined` and `LOG_LEVEL`
 becomes `"info"`.
 
-Explicit record-based runtimes also pass `null` through to Zod, allowing schemas
-such as `z.string().nullable()` to handle it.
+Explicit record-based runtimes also pass `null` through to the schema, allowing
+schemas such as `z.string().nullable()` to handle it.
 
 ## Skipping Validation
 
@@ -439,8 +476,8 @@ export const env = createEnv(
 ```
 
 When `skipValidation` is enabled, missing variables are returned as `undefined`
-instead of throwing, and existing values are returned raw. Zod parsing,
-validation, coercion, transforms, and defaults are not applied.
+instead of throwing, and existing values are returned raw. Parsing, validation,
+coercion, transforms, and defaults are not applied.
 
 When `skipValidation` is a condition, as above, values keep their parsed types
 so the rest of your application stays typed. Those types are only accurate when
@@ -521,15 +558,20 @@ Invalid environment configuration:
   PORT — Expected a positive number
 ```
 
-Issues follow schema-key order and retain Zod's issue order within each
-variable. `key` is the environment variable name; `path` is the path within its
-value (for example, `["ports", 0]` for a nested record binding). The message
+Issues follow schema-key order and retain the validator's issue order within
+each variable. `key` is the environment variable name; `path` is the path within
+its value (for example, `["ports", 0]` for a nested record binding). The message
 includes this path as `SETTINGS.ports.0`. The `EnvValidationIssue` type is also
 exported from `@tmrp/env`.
 
 Generated issues contain only `key`, `code`, `path`, and `message`; raw input
-values and the original Zod error are not attached. Zod messages and paths are
+values and the validator's own error are not attached. `code` is `undefined` for
+validators without issue codes, such as Valibot. Messages and paths are
 preserved, so avoid embedding secrets in custom error messages or object keys.
+
+**Keep secrets out of your logs:** Valibot and ArkType 2 include the received
+value in their default messages, such as `Invalid URL: Received "..."`. Set your
+own message on schemas for secrets.
 
 Optional values, defaults, coercion, and transforms retain their normal
 behavior. Client-prefix filtering happens before reading or validating a
@@ -562,12 +604,12 @@ type Options = {
 };
 
 function createEnv<
-  const TEnvKeys extends Record<string, ZodType>,
+  const TEnvKeys extends Record<string, StandardSchemaV1>,
   const TOptions extends Options | undefined = undefined,
 >(envKeys: TEnvKeys, options?: TOptions): EnvForOptions<TEnvKeys, TOptions>;
 ```
 
-`EnvForOptions` returns parsed Zod outputs, or `unknown` raw values when
+`EnvForOptions` returns parsed schema outputs, or `unknown` raw values when
 `skipValidation` is the literal `true`. It includes `undefined` for keys that
 client-prefix filtering can remove.
 
@@ -579,7 +621,7 @@ Reads variables from Bun `Bun.env` and validates them.
 
 ```ts
 function createBunEnv<
-  const TEnvKeys extends Record<string, ZodType>,
+  const TEnvKeys extends Record<string, StandardSchemaV1>,
   const TOptions extends Options | undefined = undefined,
 >(envKeys: TEnvKeys, options?: TOptions): EnvForOptions<TEnvKeys, TOptions>;
 ```
@@ -592,7 +634,7 @@ Reads variables from Node.js `process.env` and validates them.
 
 ```ts
 function createNodeEnv<
-  const TEnvKeys extends Record<string, ZodType>,
+  const TEnvKeys extends Record<string, StandardSchemaV1>,
   const TOptions extends Options | undefined = undefined,
 >(envKeys: TEnvKeys, options?: TOptions): EnvForOptions<TEnvKeys, TOptions>;
 ```
@@ -605,7 +647,7 @@ Reads variables from Deno `Deno.env.get` and validates them.
 
 ```ts
 function createDenoEnv<
-  const TEnvKeys extends Record<string, ZodType>,
+  const TEnvKeys extends Record<string, StandardSchemaV1>,
   const TOptions extends Options | undefined = undefined,
 >(envKeys: TEnvKeys, options?: TOptions): EnvForOptions<TEnvKeys, TOptions>;
 ```
@@ -618,7 +660,7 @@ Reads variables from an explicit object and validates them.
 
 ```ts
 function createRecordEnv<
-  const TEnvKeys extends Record<string, ZodType>,
+  const TEnvKeys extends Record<string, StandardSchemaV1>,
   const TOptions extends Options | undefined = undefined,
 >(
   envKeys: TEnvKeys,
@@ -720,13 +762,14 @@ src/
 
 ## Notes And Limitations
 
-- String values are passed to Zod as-is; surrounding whitespace is not trimmed.
-- Reads are synchronous.
+- String values are passed to the schema as-is; surrounding whitespace is not
+  trimmed.
+- Reads and validation are synchronous. Asynchronous schemas throw.
 - The package validates configuration at creation time, not lazily.
 - Runtime global values are usually strings; explicit records can also pass
-  non-string values to Zod.
-- Missing environment variables are passed to Zod as `undefined`, allowing
-  optional and defaulted schemas to handle them.
+  non-string values to the schema.
+- Missing environment variables are passed to the schema as `undefined`,
+  allowing optional and defaulted schemas to handle them.
 - Browser and build-tool entry points validate values you explicitly pass to
   them. The default reader can also use the documented global records when your
   application intentionally exposes them.

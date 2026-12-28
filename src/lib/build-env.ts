@@ -1,9 +1,12 @@
-import type { ZodType } from "zod";
-
 import type { EnvValidationIssue } from "./env-validation-error.js";
+import type { StandardSchemaV1 } from "./standard-schema.js";
 import type { EnvForOptions, EnvKeys, Options } from "./types.js";
 
-import { EnvValidationError } from "./env-validation-error.js";
+import {
+  EnvValidationError,
+  toEnvValidationIssue,
+} from "./env-validation-error.js";
+import { validate } from "./validate.js";
 
 /**
  * Reads and parses every configured variable with a runtime-specific reader.
@@ -60,38 +63,61 @@ function readValue(key: string, readRuntimeEnv: (key: string) => unknown) {
 /** Adds to `issues` when `errorMode` is `"all"`; otherwise throws. */
 function parseValue(
   key: string,
-  schema: ZodType,
+  schema: StandardSchemaV1,
   value: unknown,
   errorMode: Options["errorMode"],
   issues: EnvValidationIssue[]
 ) {
-  try {
-    if (errorMode !== "all") {
-      return schema.parse(value);
-    }
+  const result = validateValue(key, schema, value);
 
-    const result = schema.safeParse(value);
+  if (!result.issues) {
+    return result.value;
+  }
 
-    if (result.success) {
-      return result.data;
-    }
+  const valueIssues = result.issues.map((issue) =>
+    toEnvValidationIssue(key, issue)
+  );
 
-    issues.push(
-      ...result.error.issues.map(({ code, message, path }) => ({
-        key,
-        code,
-        path,
-        message,
-      }))
-    );
+  if (errorMode === "all") {
+    issues.push(...valueIssues);
 
     return undefined;
-  } catch (error) {
-    throw new Error(
-      value === undefined
-        ? `Environment variable "${key}" is not defined`
-        : `Environment variable "${key}" failed validation: ${error}`,
-      { cause: error }
-    );
   }
+
+  throw result.error
+    ? createParseError(key, value, String(result.error), result.error)
+    : createParseError(
+        key,
+        value,
+        valueIssues.map(describeIssue).join("; "),
+        new EnvValidationError(valueIssues)
+      );
+}
+
+function validateValue(key: string, schema: StandardSchemaV1, value: unknown) {
+  try {
+    return validate(schema, value);
+  } catch (error) {
+    throw createParseError(key, value, String(error), error);
+  }
+}
+
+function createParseError(
+  key: string,
+  value: unknown,
+  reason: string,
+  cause: unknown
+) {
+  return new Error(
+    value === undefined
+      ? `Environment variable "${key}" is not defined`
+      : `Environment variable "${key}" failed validation: ${reason}`,
+    { cause }
+  );
+}
+
+function describeIssue({ message, path }: EnvValidationIssue) {
+  return path.length > 0
+    ? `${path.map(String).join(".")}: ${message}`
+    : message;
 }

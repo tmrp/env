@@ -1,17 +1,3 @@
-import { DenoRuntimeGlobalsSchema } from "./schema.js";
+import { getDenoEnv } from "../../../lib/detect-runtime.js";
 
-export const readDenoEnv = (env: string) => {
-  const denoGlobalScope = DenoRuntimeGlobalsSchema.safeParse(globalThis);
-
-  if (!denoGlobalScope.success) {
-    return undefined;
-  }
-
-  const denoRuntimeGlobals = denoGlobalScope.data;
-
-  if (!denoRuntimeGlobals?.Deno) {
-    return undefined;
-  }
-
-  return denoRuntimeGlobals.Deno.env?.get?.(env) ?? undefined;
-};
+export const readDenoEnv = (env: string) => getDenoEnv()?.get(env) ?? undefined;

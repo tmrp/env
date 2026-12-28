@@ -20,7 +20,8 @@ import { createRecordEnv } from "../record/create-record-env.js";
  * );
  * ```
  *
- * @param envKeys Environment variable names mapped to Zod schemas.
+ * @param envKeys Environment variable names mapped to schemas from Zod or any
+ *   other Standard Schema validator.
  * @param env Browser config object to read values from.
  * @param options Parsing options. Set `skipValidation` to return raw values and
  *   `undefined` for unavailable values instead of throwing, such as during CI or

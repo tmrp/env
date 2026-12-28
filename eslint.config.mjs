@@ -24,6 +24,14 @@ export default defineConfig([
   },
   tseslint.configs.recommended,
   {
+    // Zod is an optional peer, so importing it would break apps without it.
+    files: ["src/**/*.ts"],
+    ignores: ["src/**/__tests__/**"],
+    rules: {
+      "no-restricted-imports": ["error", { patterns: ["zod", "zod/*"] }],
+    },
+  },
+  {
     // GitHub automation scripts run as CommonJS via actions/github-script.
     files: [".github/scripts/**/*.cjs"],
     rules: { "@typescript-eslint/no-require-imports": "off" },

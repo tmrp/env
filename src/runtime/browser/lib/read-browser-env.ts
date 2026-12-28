@@ -1,24 +1,9 @@
-import { parseRuntimeGlobal } from "../../../lib/parse-runtime-global.js";
+import { getGlobalRecord } from "../../../lib/detect-runtime.js";
 import { readRecordEnv } from "../../record/lib/read-record-env.js";
-import {
-  BrowserAppConfigRuntimeGlobalsSchema,
-  BrowserEnvRuntimeGlobalsSchema,
-} from "./schema.js";
 
 export const readBrowserEnv = (env: string) => {
-  const appConfigGlobalScope = parseRuntimeGlobal(
-    BrowserAppConfigRuntimeGlobalsSchema
-  );
+  const record =
+    getGlobalRecord("__APP_CONFIG__") ?? getGlobalRecord("__ENV__");
 
-  if (appConfigGlobalScope?.__APP_CONFIG__) {
-    return readRecordEnv(env, appConfigGlobalScope.__APP_CONFIG__);
-  }
-
-  const envGlobalScope = parseRuntimeGlobal(BrowserEnvRuntimeGlobalsSchema);
-
-  if (envGlobalScope?.__ENV__) {
-    return readRecordEnv(env, envGlobalScope.__ENV__);
-  }
-
-  return undefined;
+  return record && readRecordEnv(env, record);
 };
