@@ -1,5 +1,109 @@
 # @tmrp/env
 
+## 0.8.0
+
+### Minor Changes
+
+- [#155](https://github.com/tmrp/env/pull/155)
+  [`098b94a`](https://github.com/tmrp/env/commit/098b94ab6986b87cf1c71aaf83e59ce139f4060f)
+  Thanks [@tmrp](https://github.com/tmrp)! - Correct the return types of
+  environment creators:
+
+  - `createEnv` without options now returns parsed types. Every value was
+    previously typed as `unknown`.
+  - A conditional `skipValidation`, such as `process.env.CI === "true"`, now
+    keeps the parsed types. Only a literal `true` types values as `unknown`. The
+    parsed types are not accurate while validation is skipped.
+
+  The README now recommends `z.stringbool()` instead of `z.coerce.boolean()`,
+  which turns `"false"` into `true`.
+
+- [#159](https://github.com/tmrp/env/pull/159)
+  [`f0161a6`](https://github.com/tmrp/env/commit/f0161a6daa74692510767fb1fe94b633e54aecb3)
+  Thanks [@tmrp](https://github.com/tmrp)! - Control which variables client code
+  can read:
+
+  - **Changed:** with `clientPrefix`, reading a server-only variable on the
+    client now throws instead of returning `undefined`. With `skipValidation` it
+    still returns `undefined`.
+  - Because of that, server-only variables now have their parsed type. They were
+    typed as `undefined`, even on the server. With the literal
+    `isServer: false`, they are left out of the type.
+  - `clientPrefix` also accepts a list of prefixes.
+  - The new `shared` option lists variables without a prefix that client code
+    can also read, such as `NODE_ENV`. It can be used without `clientPrefix`.
+
+- [#158](https://github.com/tmrp/env/pull/158)
+  [`c84ade1`](https://github.com/tmrp/env/commit/c84ade11a09d80b7003c8a01069b09bbec37aabc)
+  Thanks [@tmrp](https://github.com/tmrp)! - Add an `emptyStringAsUndefined`
+  option to every environment creator. It treats empty strings, such as `PORT=`
+  in a `.env` file, as missing, so defaults and optional schemas apply instead
+  of `z.coerce.number()` returning `0`. It does not change the env object you
+  pass in.
+
+- [#162](https://github.com/tmrp/env/pull/162)
+  [`3359b24`](https://github.com/tmrp/env/commit/3359b24996d300e5029ef6332269ac471b6955b0)
+  Thanks [@tmrp](https://github.com/tmrp)! - **Changed:** empty strings, such as
+  `PORT=` in a `.env` file, now count as missing by default, in every
+  environment creator:
+
+  - Defaults and optional schemas apply. Before, `z.string().default("a")`
+    returned `""` and `z.url().optional()` failed.
+  - Required variables that are empty fail as not defined. Before, `z.string()`
+    accepted them and `z.coerce.number()` returned `0`.
+  - `z.coerce.string()` turns every missing value into the text `"undefined"`,
+    now including empty ones. Use `z.string()` instead.
+
+  To keep the old behavior, pass `emptyStringAsUndefined: false`.
+
+- [#161](https://github.com/tmrp/env/pull/161)
+  [`fcbebbf`](https://github.com/tmrp/env/commit/fcbebbf6ebf991a73a13fbe72ff733a4caac1247)
+  Thanks [@tmrp](https://github.com/tmrp)! - Reuse variables from platforms and
+  other packages:
+
+  - `@tmrp/env/presets` has schemas for the variables set by Coolify, Fly.io,
+    Netlify, Railway, Render, Vercel and Vite. Spread them into your own
+    schemas: `createEnv({ ...vercel, DATABASE_URL: z.url() })`. They work with
+    every validator, and you can override each variable.
+  - The new `extends` option adds the variables of env objects that other
+    packages created. It works in every environment creator. Variables that are
+    server-only in an extended env still throw when client code reads them.
+
+- [#160](https://github.com/tmrp/env/pull/160)
+  [`d178e09`](https://github.com/tmrp/env/commit/d178e093b3525d76531051ec1ca67089c654a50a)
+  Thanks [@tmrp](https://github.com/tmrp)! - Add `createNextEnv` in
+  `@tmrp/env/next`, for env modules that Next.js server and client code share.
+  You list a `process.env` reference for each `NEXT_PUBLIC_` and `shared`
+  variable, and TypeScript reports the ones you forget. Before, a forgotten
+  variable was only missing in the browser. All other variables are read from
+  `process.env` on the server.
+
+- [#156](https://github.com/tmrp/env/pull/156)
+  [`1f82c6f`](https://github.com/tmrp/env/commit/1f82c6fc3a5ea5bb188d446bf23c011de02b58ad)
+  Thanks [@tmrp](https://github.com/tmrp)! - Accept schemas from any
+  [Standard Schema](https://standardschema.dev) library, such as Valibot,
+  ArkType, Zod 3.24+ and Zod Mini, in every environment creator.
+
+  - Zod is now an optional peer dependency, so list it in your own
+    `package.json` if you use it. The package no longer imports it, so it can be
+    used without Zod.
+  - `code` on `EnvValidationIssue` is now `string | undefined` instead of Zod's
+    issue codes, because not every validator has them.
+  - Detecting the runtime no longer uses Zod, which makes `createEnv` much
+    faster with many variables.
+  - The README examples import Zod as a namespace, so bundlers can tree-shake
+    it.
+
+  Zod 4 schemas behave as before, with the same results and error messages.
+
+### Patch Changes
+
+- [#155](https://github.com/tmrp/env/pull/155)
+  [`098b94a`](https://github.com/tmrp/env/commit/098b94ab6986b87cf1c71aaf83e59ce139f4060f)
+  Thanks [@tmrp](https://github.com/tmrp)! - Remove the `effect` dependency.
+  Installs, bundles, and startup are smaller and faster. Runtime behavior and
+  error messages are unchanged.
+
 ## 0.7.10
 
 ### Patch Changes
