@@ -1,6 +1,6 @@
 {
   "name": "@tmrp/env",
-  "version": "0.9.0",
+  "version": "0.10.0",
   "description": "Type-safe environment variables, validated with Zod, Valibot, ArkType or any Standard Schema library.",
   "keywords": [
     "arktype",

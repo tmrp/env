@@ -1,5 +1,18 @@
 # @tmrp/env
 
+## 0.10.0
+
+### Minor Changes
+
+- [#168](https://github.com/tmrp/env/pull/168)
+  [`0425bd2`](https://github.com/tmrp/env/commit/0425bd2645ff664bbf09e18e051eef34afc8779e)
+  Thanks [@tmrp](https://github.com/tmrp)! - Add a typed `refine(env, addIssue)`
+  option to every environment creator. Use parsed values to check rules such as
+  requiring `SMTP_HOST` when `EMAIL_ENABLED` is true. Report failures with
+  `addIssue("SMTP_HOST", "Required when email is enabled")`. The callback
+  respects `errorMode`, `sensitive`, client access and `extends`. It is skipped
+  when validation is disabled or an individual schema fails.
+
 ## 0.9.0
 
 ### Minor Changes
