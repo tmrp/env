@@ -1,5 +1,17 @@
 # @tmrp/env
 
+## 0.9.0
+
+### Minor Changes
+
+- [#166](https://github.com/tmrp/env/pull/166)
+  [`6ea0f8f`](https://github.com/tmrp/env/commit/6ea0f8ff8cc500ccb4bafef90366c48dcd66e201)
+  Thanks [@tmrp](https://github.com/tmrp)! - Add a `sensitive` option to every
+  environment creator. Pass `{ sensitive: ["DATABASE_URL", "API_TOKEN"] }` to
+  omit reader and validator messages, paths, codes and causes for those
+  variables. With `errorMode: "all"`, each invalid sensitive variable produces
+  one `Failed validation` issue. Parsed values and client access are unchanged.
+
 ## 0.8.0
 
 ### Minor Changes
