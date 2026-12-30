@@ -137,6 +137,21 @@ describe("Standard Schema validators", () => {
     expect(JSON.stringify(error.cause)).not.toContain("secret-token-value");
   });
 
+  it("omits the validator message and cause for a sensitive variable", () => {
+    const error = thrownError(() =>
+      createRecordEnv(
+        { DATABASE_URL: v.pipe(v.string(), v.url()) },
+        { DATABASE_URL: "secret-token-value" },
+        { sensitive: ["DATABASE_URL"] }
+      )
+    );
+
+    expect(error.message).toBe(
+      'Environment variable "DATABASE_URL" failed validation'
+    );
+    expect(error.cause).toBeUndefined();
+  });
+
   it("reports the first invalid variable with its messages", () => {
     const schemas = {
       SETTINGS: v.object({

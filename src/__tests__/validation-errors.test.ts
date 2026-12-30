@@ -1,4 +1,4 @@
-import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
+import { afterEach, assert, beforeAll, describe, expect, it, vi } from "vitest";
 import z from "zod";
 
 import { createEnv, EnvValidationError } from "../index.js";
@@ -40,18 +40,21 @@ const expectedIssues = [
   },
 ];
 
-function validationError(run: () => unknown): EnvValidationError {
+function thrownError(run: () => unknown): Error {
   try {
     run();
   } catch (error) {
-    expect(error).toBeInstanceOf(EnvValidationError);
-
-    if (error instanceof EnvValidationError) {
-      return error;
-    }
+    assert.instanceOf(error, Error);
+    return error;
   }
 
-  throw new Error("Expected an EnvValidationError");
+  throw new Error("Expected an error");
+}
+
+function validationError(run: () => unknown): EnvValidationError {
+  const error = thrownError(run);
+  assert.instanceOf(error, EnvValidationError);
+  return error;
 }
 
 describe('errorMode: "all"', () => {
@@ -307,4 +310,101 @@ describe("first-error behavior", () => {
       expect(readLater).not.toHaveBeenCalled();
     }
   );
+});
+
+describe("sensitive variables", () => {
+  it("reports one generic issue per sensitive key and keeps other details", () => {
+    const secret = "secret-token-value";
+    const error = validationError(() =>
+      createRecordEnv(
+        {
+          TOKENS: z.record(z.string(), z.string().min(32, secret).regex(/^a/)),
+          PORT: schemas.PORT,
+          DATABASE_URL: schemas.DATABASE_URL,
+        },
+        { ...values, TOKENS: { [secret]: secret } },
+        { sensitive: ["DATABASE_URL", "TOKENS"], errorMode: "all" }
+      )
+    );
+
+    expect(error.issues).toEqual([
+      { key: "TOKENS", path: [], message: "Failed validation" },
+      expectedIssues[1],
+      { key: "DATABASE_URL", path: [], message: "Failed validation" },
+    ]);
+    expect(error.message).toBe(
+      "Invalid environment configuration:\n" +
+        "  TOKENS — Failed validation\n" +
+        "  PORT — Expected a positive number\n" +
+        "  DATABASE_URL — Failed validation"
+    );
+    expect(error.cause).toBeUndefined();
+    expect(JSON.stringify(error)).not.toContain(secret);
+  });
+
+  it("still identifies a missing sensitive variable without a cause", () => {
+    const error = thrownError(() =>
+      createRecordEnv(
+        { TOKEN: z.string({ error: "secret detail" }) },
+        { TOKEN: "" },
+        { sensitive: ["TOKEN"], errorMode: "first" }
+      )
+    );
+
+    expect(error.message).toBe('Environment variable "TOKEN" is not defined');
+    expect(error.cause).toBeUndefined();
+  });
+
+  it("redacts thrown schema exceptions even when collecting issues", () => {
+    const error = thrownError(() =>
+      createRecordEnv(
+        {
+          TOKEN: z.string().transform((value) => {
+            throw new Error(value);
+          }),
+        },
+        { TOKEN: "secret-token-value" },
+        { sensitive: ["TOKEN"], errorMode: "all" }
+      )
+    );
+
+    expect(error.message).toBe(
+      'Environment variable "TOKEN" failed validation'
+    );
+    expect(error.cause).toBeUndefined();
+  });
+
+  it("redacts read failures even when validation is skipped", () => {
+    const record = {
+      get TOKEN() {
+        throw new Error("secret-token-value");
+      },
+    };
+    const error = thrownError(() =>
+      createRecordEnv({ TOKEN: z.string() }, record, {
+        sensitive: ["TOKEN"],
+        skipValidation: true,
+      })
+    );
+
+    expect(error.message).toBe('Environment variable "TOKEN" failed to read');
+    expect(error.cause).toBeUndefined();
+  });
+
+  it("returns parsed sensitive values and applies client access as usual", () => {
+    const env = createRecordEnv(
+      { TOKEN: z.string(), PUBLIC_PORT: z.coerce.number() },
+      { PUBLIC_PORT: "3000" },
+      {
+        clientPrefix: "PUBLIC_",
+        isServer: false,
+        sensitive: ["TOKEN", "PUBLIC_PORT"],
+      }
+    );
+
+    expect(env.PUBLIC_PORT).toBe(3000);
+    expect(() => Reflect.get(env, "TOKEN")).toThrow(
+      'Environment variable "TOKEN" is only available on the server'
+    );
+  });
 });

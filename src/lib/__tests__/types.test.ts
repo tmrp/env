@@ -205,6 +205,20 @@ describe("creator return types", () => {
     }
   });
 
+  it("checks sensitive keys against the schema and keeps parsed types", () => {
+    const sensitive = ["SECRET", "PORT"] as const;
+    const create = () => createEnv(schemas, { sensitive });
+    // @ts-expect-error -- "SECRT" is a typo.
+    const typo = () => createRecordEnv(schemas, {}, { sensitive: ["SECRT"] });
+
+    expectTypeOf(typo).toBeFunction();
+    expectTypeOf(create).returns.toEqualTypeOf<{
+      PORT: number;
+      PUBLIC_URL: string;
+      SECRET: string;
+    }>();
+  });
+
   it("rejects shared keys that are not in the schema", () => {
     // @ts-expect-error -- "PROT" is a typo.
     const create = () => createEnv(schemas, { shared: ["PROT"] });

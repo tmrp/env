@@ -25,10 +25,14 @@ export function buildEnv<
   const readableKeys = Object.entries(envKeys).filter(([key]) =>
     isReadable(key)
   );
-  const issues: EnvValidationIssue[] = [];
+  const sensitiveKeys =
+    options?.sensitive && new Set<string>(options.sensitive);
+  const issues: EnvValidationIssue[] | undefined =
+    options?.errorMode === "all" ? [] : undefined;
 
   const entries = readableKeys.map(([key, schema]) => {
-    const rawValue = readValue(key, readRuntimeEnv);
+    const sensitive = sensitiveKeys?.has(key) ?? false;
+    const rawValue = readValue(key, readRuntimeEnv, sensitive);
     const value =
       rawValue === "" && (options?.emptyStringAsUndefined ?? true)
         ? undefined
@@ -38,11 +42,11 @@ export function buildEnv<
       key,
       options?.skipValidation
         ? value
-        : parseValue(key, schema, value, options?.errorMode, issues),
+        : parseValue(key, schema, value, sensitive, issues),
     ] as const;
   });
 
-  if (issues.length > 0) {
+  if (issues?.length) {
     throw new EnvValidationError(issues);
   }
 
@@ -89,69 +93,89 @@ function throwOnRead(env: object, key: string) {
   });
 }
 
-function readValue(key: string, readRuntimeEnv: (key: string) => unknown) {
+function readValue(
+  key: string,
+  readRuntimeEnv: (key: string) => unknown,
+  sensitive: boolean
+) {
   try {
     return readRuntimeEnv(key);
   } catch (error) {
-    throw new Error(`Environment variable "${key}" failed to read: ${error}`, {
-      cause: error,
-    });
+    const message = `Environment variable "${key}" failed to read`;
+
+    throw sensitive
+      ? new Error(message)
+      : new Error(`${message}: ${error}`, { cause: error });
   }
 }
 
-/** Adds to `issues` when `errorMode` is `"all"`; otherwise throws. */
+/** Collects validation failures when given an issue list. Otherwise throws. */
 function parseValue(
   key: string,
   schema: StandardSchemaV1,
   value: unknown,
-  errorMode: Options["errorMode"],
-  issues: EnvValidationIssue[]
+  sensitive: boolean,
+  issues?: EnvValidationIssue[]
 ) {
-  const result = validateValue(key, schema, value);
+  let result;
 
-  if (!result.issues) {
-    return result.value;
+  try {
+    result = validate(schema, value);
+
+    if (!result.issues) {
+      return result.value;
+    }
+  } catch (error) {
+    throw createParseError(
+      key,
+      value,
+      sensitive ? undefined : { cause: error }
+    );
+  }
+
+  // Even the validator's issue paths and codes can contain input values.
+  if (sensitive) {
+    if (!issues) {
+      throw createParseError(key, value);
+    }
+
+    issues.push({ key, path: [], message: "Failed validation" });
+
+    return undefined;
   }
 
   const valueIssues = result.issues.map((issue) =>
     toEnvValidationIssue(key, issue)
   );
 
-  if (errorMode === "all") {
+  if (issues) {
     issues.push(...valueIssues);
 
     return undefined;
   }
 
-  throw result.error
-    ? createParseError(key, value, String(result.error), result.error)
-    : createParseError(
-        key,
-        value,
-        valueIssues.map(describeIssue).join("; "),
-        new EnvValidationError(valueIssues)
-      );
-}
-
-function validateValue(key: string, schema: StandardSchemaV1, value: unknown) {
-  try {
-    return validate(schema, value);
-  } catch (error) {
-    throw createParseError(key, value, String(error), error);
+  if (result.error) {
+    throw createParseError(key, value, { cause: result.error });
   }
+
+  throw createParseError(key, value, {
+    cause: new EnvValidationError(valueIssues),
+    reason: valueIssues.map(describeIssue).join("; "),
+  });
 }
 
 function createParseError(
   key: string,
   value: unknown,
-  reason: string,
-  cause: unknown
+  details?: { cause: unknown; reason?: string }
 ) {
+  const suffix = details ? `: ${details.reason ?? String(details.cause)}` : "";
+
   return new Error(
     value === undefined
       ? `Environment variable "${key}" is not defined`
-      : `Environment variable "${key}" failed validation: ${reason}`,
-    { cause }
+      : `Environment variable "${key}" failed validation${suffix}`,
+    details
   );
 }
 

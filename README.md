@@ -50,6 +50,8 @@ env.PORT; //    number  ✅ validated at startup
 - [Empty Strings](#empty-strings)
 - [Skipping Validation](#skipping-validation)
 - [Error Behavior](#error-behavior)
+  - [Redacting Sensitive Variables](#redacting-sensitive-variables)
+  - [Collecting All Validation Errors](#collecting-all-validation-errors)
 - [Example `.env`](#example-env)
 - [API Reference](#api-reference)
 - [Development](#development)
@@ -65,6 +67,7 @@ env.PORT; //    number  ✅ validated at startup
 - 💥 Fail fast when required environment variables are missing.
 - 📋 Optionally report all schema validation issues together with structured
   errors.
+- 🔒 Redact error details for variables that contain secrets.
 - 🏗️ Skip validation for build or CI steps where runtime env vars are
   unavailable.
 - 🌍 Support Node.js `process.env`, Deno `Deno.env.get`, Bun `Bun.env`, and
@@ -706,6 +709,47 @@ Configuration that does not satisfy its schema fails application startup.
 Missing optional or defaulted variables are valid, according to their schemas.
 When `skipValidation` is enabled, missing and invalid values do not throw.
 
+### Redacting Sensitive Variables
+
+Some validators include the input in their error messages. Pass `sensitive` to
+any creator to keep those details out of errors for the keys you list.
+TypeScript checks the names against your schemas.
+
+```ts
+import { createEnv } from "@tmrp/env";
+import * as z from "zod";
+
+const env = createEnv(
+  {
+    DATABASE_URL: z.url(),
+    API_TOKEN: z.string().min(32),
+    PORT: z.coerce.number().positive({ error: "Expected a positive number" }),
+  },
+  { sensitive: ["DATABASE_URL", "API_TOKEN"], errorMode: "all" }
+);
+```
+
+With `errorMode: "all"`, each invalid sensitive variable produces one issue with
+an empty path and no validator code. Other variables keep their details.
+
+```txt
+Invalid environment configuration:
+  DATABASE_URL — Failed validation
+  API_TOKEN — Failed validation
+  PORT — Expected a positive number
+```
+
+In the default mode, an invalid value produces
+`Environment variable "API_TOKEN" failed validation`. Missing required values
+still report `is not defined`. In either mode, read failures and exceptions
+thrown by schema callbacks still stop creation immediately. Errors for sensitive
+keys omit the original message and cause.
+
+`sensitive` only affects errors. The returned `env` still contains the parsed
+values, so avoid logging it. Use [client access](#client-access) to control
+which variables the browser can read. For an extended env, set `sensitive` where
+that env is created.
+
 ### Collecting All Validation Errors
 
 Pass `errorMode: "all"` to any creator to collect schema validation issues
@@ -751,11 +795,8 @@ exported from `@tmrp/env`.
 Generated issues contain only `key`, `code`, `path`, and `message`; raw input
 values and the validator's own error are not attached. `code` is `undefined` for
 validators without issue codes, such as Valibot. Messages and paths are
-preserved, so avoid embedding secrets in custom error messages or object keys.
-
-**Keep secrets out of your logs:** Valibot and ArkType 2 include the received
-value in their default messages, such as `Invalid URL: Received "..."`. Set your
-own message on schemas for secrets.
+preserved unless you
+[mark the variable as sensitive](#redacting-sensitive-variables).
 
 Optional values, defaults, coercion, and transforms retain their normal
 behavior. [Client access](#client-access) is decided before reading or
@@ -786,6 +827,7 @@ type Options = {
   errorMode?: "all" | "first";
   extends?: readonly object[]; // Env objects from other creators
   isServer?: boolean;
+  sensitive?: readonly string[]; // Keys of `envKeys` whose error details are redacted
   shared?: readonly string[]; // Keys of `envKeys`
   skipValidation?: boolean;
 };
