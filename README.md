@@ -43,6 +43,7 @@ env.PORT; //    number  ✅ validated at startup
 - [Runtime Entry Points](#runtime-entry-points)
 - [Runtime Usage](#runtime-usage)
 - [Defining Schemas](#defining-schemas)
+- [Cross-Variable Validation](#cross-variable-validation)
 - [Other Validators](#other-validators)
 - [Presets](#presets)
 - [Sharing Variables Between Packages](#sharing-variables-between-packages)
@@ -65,6 +66,7 @@ env.PORT; //    number  ✅ validated at startup
   Standard Schema validator.
 - 🧠 Infer TypeScript types directly from your schema definitions.
 - 💥 Fail fast when required environment variables are missing.
+- 🔗 Check rules that depend on several parsed variables with `refine`.
 - 📋 Optionally report all schema validation issues together with structured
   errors.
 - 🔒 Redact error details for variables that contain secrets.
@@ -463,6 +465,54 @@ schema.
 For booleans, use `z.stringbool()`. `z.coerce.boolean()` treats every non-empty
 string as `true`, including `"false"` and `"0"`.
 
+## Cross-Variable Validation
+
+Use `refine(env, addIssue)` when the validity of one variable depends on
+another. For example, an app that sends email needs an SMTP host only when email
+is enabled.
+
+```ts
+import { createEnv } from "@tmrp/env";
+import * as z from "zod";
+
+export const env = createEnv(
+  {
+    EMAIL_ENABLED: z.stringbool().default(false),
+    SMTP_HOST: z.string().optional(),
+  },
+  {
+    refine(env, addIssue) {
+      if (env.EMAIL_ENABLED && !env.SMTP_HOST) {
+        addIssue("SMTP_HOST", "Required when email is enabled");
+      }
+    },
+  }
+);
+```
+
+With `EMAIL_ENABLED=true` and no host, creation fails with
+`Environment variable "SMTP_HOST" failed validation: Required when email is enabled`.
+With `EMAIL_ENABLED=false`, the callback receives the boolean `false` and the
+host can be omitted. Its type remains `string | undefined`.
+
+Every creator runs `refine` synchronously once all readable variables pass their
+schemas. It sees parsed values, defaults and variables from
+[`extends`](#sharing-variables-between-packages). A schema failure or
+`skipValidation: true` skips the callback.
+
+- TypeScript treats the callback's `env` as read-only and checks the key in
+  `addIssue(key, message)`. Use `addIssue` to report a failure. Returning
+  `false` has no effect.
+- By default, the first issue stops validation. With
+  [`errorMode: "all"`](#collecting-all-validation-errors), issues appear in
+  callback order with code `"custom"` and an empty path.
+- [Client access](#client-access) still applies. Reading a server-only key on
+  the client throws, and `addIssue` ignores issues for those keys.
+- [Redaction](#redacting-sensitive-variables) follows the key you pass to
+  `addIssue`. Avoid including secrets in messages for other keys. If the
+  callback itself throws and the env has sensitive keys, the error is replaced
+  with `Environment refinement failed` without the original cause.
+
 ## Other Validators
 
 Every creator accepts any library that implements
@@ -786,11 +836,11 @@ Invalid environment configuration:
   PORT — Expected a positive number
 ```
 
-Issues follow schema-key order and retain the validator's issue order within
-each variable. `key` is the environment variable name; `path` is the path within
-its value (for example, `["ports", 0]` for a nested record binding). The message
-includes this path as `SETTINGS.ports.0`. The `EnvValidationIssue` type is also
-exported from `@tmrp/env`.
+Schema issues follow schema-key order and retain the validator's issue order
+within each variable. `key` is the environment variable name; `path` is the path
+within its value (for example, `["ports", 0]` for a nested record binding). The
+message includes this path as `SETTINGS.ports.0`. The `EnvValidationIssue` type
+is also exported from `@tmrp/env`.
 
 Generated issues contain only `key`, `code`, `path`, and `message`; raw input
 values and the validator's own error are not attached. `code` is `undefined` for
@@ -832,16 +882,32 @@ type Options = {
   skipValidation?: boolean;
 };
 
+type CreatorOptions<
+  TEnvKeys,
+  TOptions,
+  TEnv = EnvForOptions<TEnvKeys, TOptions>,
+> = TOptions & {
+  refine?: (
+    env: Readonly<TEnv>,
+    addIssue: (key: Extract<keyof TEnv, string>, message: string) => void
+  ) => void;
+};
+
 function createEnv<
   const TEnvKeys extends Record<string, StandardSchemaV1>,
-  const TOptions extends Options | undefined = undefined,
->(envKeys: TEnvKeys, options?: TOptions): EnvForOptions<TEnvKeys, TOptions>;
+  const TOptions extends Options | undefined = Record<never, never>,
+>(
+  envKeys: TEnvKeys,
+  options?: CreatorOptions<TEnvKeys, TOptions>
+): EnvForOptions<TEnvKeys, TOptions>;
 ```
 
-`EnvForOptions` returns parsed schema outputs, or `unknown` raw values when
-`skipValidation` is the literal `true`. With the literal `isServer: false`, it
-leaves out the variables that client code cannot read. The variables of the envs
-in `extends` keep their types.
+`TEnv` in [`refine`](#cross-variable-validation) is the inferred environment
+after parsing, client access checks and inheritance. `EnvForOptions` returns
+parsed schema outputs, or `unknown` raw values when `skipValidation` is the
+literal `true`. With the literal `isServer: false`, it leaves out the variables
+that client code cannot read. The variables of the envs in `extends` keep their
+types.
 
 Use this from `@tmrp/env`.
 
@@ -852,8 +918,11 @@ Reads variables from Bun `Bun.env` and validates them.
 ```ts
 function createBunEnv<
   const TEnvKeys extends Record<string, StandardSchemaV1>,
-  const TOptions extends Options | undefined = undefined,
->(envKeys: TEnvKeys, options?: TOptions): EnvForOptions<TEnvKeys, TOptions>;
+  const TOptions extends Options | undefined = Record<never, never>,
+>(
+  envKeys: TEnvKeys,
+  options?: CreatorOptions<TEnvKeys, TOptions>
+): EnvForOptions<TEnvKeys, TOptions>;
 ```
 
 Use this from `@tmrp/env/bun`.
@@ -865,8 +934,11 @@ Reads variables from Node.js `process.env` and validates them.
 ```ts
 function createNodeEnv<
   const TEnvKeys extends Record<string, StandardSchemaV1>,
-  const TOptions extends Options | undefined = undefined,
->(envKeys: TEnvKeys, options?: TOptions): EnvForOptions<TEnvKeys, TOptions>;
+  const TOptions extends Options | undefined = Record<never, never>,
+>(
+  envKeys: TEnvKeys,
+  options?: CreatorOptions<TEnvKeys, TOptions>
+): EnvForOptions<TEnvKeys, TOptions>;
 ```
 
 Use this from `@tmrp/env/node`.
@@ -883,7 +955,11 @@ function createNextEnv<
 >(
   envKeys: TEnvKeys,
   clientEnv: Record<ClientKey, unknown>, // NEXT_PUBLIC_* and shared keys
-  options?: TOptions
+  options?: CreatorOptions<
+    TEnvKeys,
+    TOptions,
+    EnvForOptions<TEnvKeys, TOptions & { clientPrefix: "NEXT_PUBLIC_" }>
+  >
 ): EnvForOptions<TEnvKeys, TOptions & { clientPrefix: "NEXT_PUBLIC_" }>;
 ```
 
@@ -896,8 +972,11 @@ Reads variables from Deno `Deno.env.get` and validates them.
 ```ts
 function createDenoEnv<
   const TEnvKeys extends Record<string, StandardSchemaV1>,
-  const TOptions extends Options | undefined = undefined,
->(envKeys: TEnvKeys, options?: TOptions): EnvForOptions<TEnvKeys, TOptions>;
+  const TOptions extends Options | undefined = Record<never, never>,
+>(
+  envKeys: TEnvKeys,
+  options?: CreatorOptions<TEnvKeys, TOptions>
+): EnvForOptions<TEnvKeys, TOptions>;
 ```
 
 Use this from `@tmrp/env/deno`.
@@ -909,11 +988,11 @@ Reads variables from an explicit object and validates them.
 ```ts
 function createRecordEnv<
   const TEnvKeys extends Record<string, StandardSchemaV1>,
-  const TOptions extends Options | undefined = undefined,
+  const TOptions extends Options | undefined = Record<never, never>,
 >(
   envKeys: TEnvKeys,
   record: Record<string, unknown>,
-  options?: TOptions
+  options?: CreatorOptions<TEnvKeys, TOptions>
 ): EnvForOptions<TEnvKeys, TOptions>;
 ```
 
