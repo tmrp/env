@@ -41,6 +41,11 @@ export type Options<TKey extends string = string> = {
   /** Whether this is the server. Defaults to whether `window` is absent. */
   isServer?: boolean;
   /**
+   * Variables whose errors omit reader and validator details. This does not
+   * change their values or which variables client code can read.
+   */
+  sensitive?: readonly TKey[];
+  /**
    * Variables without a client prefix that client code can also read, such as
    * `NODE_ENV`. Without `clientPrefix`, client code can read only these.
    */
