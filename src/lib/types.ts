@@ -30,12 +30,12 @@ export type Options<TKey extends string = string> = {
    * empty strings to the schemas.
    */
   emptyStringAsUndefined?: boolean;
-  /** Collect all schema validation issues, or stop at the first (default). */
+  /** Collect all validation issues, or stop at the first (default). */
   errorMode?: "all" | "first";
   /**
    * Env objects from other creators, to include their variables. Later ones
    * override earlier ones, and your own variables override them all. They keep
-   * the values and client access they were created with.
+   * their values, client access and redaction settings.
    */
   extends?: readonly EnvRecord[];
   /** Whether this is the server. Defaults to whether `window` is absent. */
@@ -153,3 +153,25 @@ export type EnvForOptions<
       keyof TEnvKeys
     >
   : never;
+
+export type BaseOptions<TEnvKeys extends EnvKeys> =
+  Options<EnvKey<TEnvKeys>> | undefined;
+
+export type Refinement<TEnv> = (
+  env: Readonly<TEnv>,
+  addIssue: (key: Extract<keyof TEnv, string>, message: string) => void
+) => void;
+
+/**
+ * The mapped type lets TypeScript infer the other options before it types
+ * the callback. Keep TOptions itself for callers that pass a union of options.
+ */
+export type CreatorOptions<
+  TEnvKeys extends EnvKeys,
+  TOptions extends Options | undefined,
+  TEnv = EnvForOptions<TEnvKeys, TOptions>,
+> = Simplify<TOptions> &
+  TOptions & {
+    /** Check parsed values together. Report each failure with addIssue(key, message). */
+    refine?: Refinement<TEnv>;
+  };

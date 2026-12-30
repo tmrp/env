@@ -10,7 +10,7 @@ export type EnvValidationIssue = {
   path: readonly PropertyKey[];
 };
 
-/** All schema validation issues collected with `errorMode: "all"`. */
+/** All schema or refinement issues collected with `errorMode: "all"`. */
 export class EnvValidationError extends Error {
   readonly issues: readonly EnvValidationIssue[];
 
@@ -46,4 +46,23 @@ export function toEnvValidationIssue(
     ),
     message: issue.message,
   };
+}
+
+export function redactedIssue(key: string): EnvValidationIssue {
+  return { key, path: [], message: "Failed validation" };
+}
+
+export function createParseError(
+  key: string,
+  missing: boolean,
+  details?: { cause: unknown; reason?: string }
+) {
+  const suffix = details ? `: ${details.reason ?? String(details.cause)}` : "";
+
+  return new Error(
+    missing
+      ? `Environment variable "${key}" is not defined`
+      : `Environment variable "${key}" failed validation${suffix}`,
+    details
+  );
 }

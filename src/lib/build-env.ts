@@ -1,12 +1,21 @@
 import type { EnvValidationIssue } from "./env-validation-error.js";
 import type { StandardSchemaV1 } from "./standard-schema.js";
-import type { EnvForOptions, EnvKey, EnvKeys, Options } from "./types.js";
+import type {
+  BaseOptions,
+  CreatorOptions,
+  EnvForOptions,
+  EnvKeys,
+  Options,
+} from "./types.js";
 
 import {
+  createParseError,
   EnvValidationError,
+  redactedIssue,
   toEnvValidationIssue,
 } from "./env-validation-error.js";
 import { inheritEnv } from "./inherit-env.js";
+import { refineEnv } from "./refine-env.js";
 import { validate } from "./validate.js";
 
 /**
@@ -15,11 +24,11 @@ import { validate } from "./validate.js";
  */
 export function buildEnv<
   const TEnvKeys extends EnvKeys,
-  const TOptions extends Options<EnvKey<TEnvKeys>> | undefined = undefined,
+  const TOptions extends BaseOptions<TEnvKeys> = Record<never, never>,
 >(
   envKeys: TEnvKeys,
   readRuntimeEnv: (key: string) => unknown,
-  options?: TOptions
+  options?: CreatorOptions<TEnvKeys, TOptions>
 ) {
   const isReadable = createAccessCheck(options);
   const readableKeys = Object.entries(envKeys).filter(([key]) =>
@@ -60,9 +69,20 @@ export function buildEnv<
     }
   }
 
-  inheritEnv(env, envKeys, options?.extends ?? []);
+  const sensitive = inheritEnv(
+    env,
+    envKeys,
+    options?.extends ?? [],
+    sensitiveKeys
+  );
 
-  return env as EnvForOptions<TEnvKeys, TOptions>;
+  const parsed = env as EnvForOptions<TEnvKeys, TOptions>;
+
+  if (options?.refine && !options.skipValidation) {
+    refineEnv(parsed, options.refine, sensitive, issues);
+  }
+
+  return parsed;
 }
 
 /** Decides which variables this side can read. The server can read them all. */
@@ -117,6 +137,7 @@ function parseValue(
   sensitive: boolean,
   issues?: EnvValidationIssue[]
 ) {
+  const missing = value === undefined;
   let result;
 
   try {
@@ -128,7 +149,7 @@ function parseValue(
   } catch (error) {
     throw createParseError(
       key,
-      value,
+      missing,
       sensitive ? undefined : { cause: error }
     );
   }
@@ -136,10 +157,10 @@ function parseValue(
   // Even the validator's issue paths and codes can contain input values.
   if (sensitive) {
     if (!issues) {
-      throw createParseError(key, value);
+      throw createParseError(key, missing);
     }
 
-    issues.push({ key, path: [], message: "Failed validation" });
+    issues.push(redactedIssue(key));
 
     return undefined;
   }
@@ -155,28 +176,13 @@ function parseValue(
   }
 
   if (result.error) {
-    throw createParseError(key, value, { cause: result.error });
+    throw createParseError(key, missing, { cause: result.error });
   }
 
-  throw createParseError(key, value, {
+  throw createParseError(key, missing, {
     cause: new EnvValidationError(valueIssues),
     reason: valueIssues.map(describeIssue).join("; "),
   });
-}
-
-function createParseError(
-  key: string,
-  value: unknown,
-  details?: { cause: unknown; reason?: string }
-) {
-  const suffix = details ? `: ${details.reason ?? String(details.cause)}` : "";
-
-  return new Error(
-    value === undefined
-      ? `Environment variable "${key}" is not defined`
-      : `Environment variable "${key}" failed validation${suffix}`,
-    details
-  );
 }
 
 function describeIssue({ message, path }: EnvValidationIssue) {

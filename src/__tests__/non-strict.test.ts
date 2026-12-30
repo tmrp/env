@@ -5,6 +5,7 @@ import { expect, it } from "vitest";
 const files = [
   "./extends.test.ts",
   "./presets.test.ts",
+  "./refine.test.ts",
   "../runtime/next/__tests__/next.test.ts",
 ].map((path) => fileURLToPath(new URL(path, import.meta.url)));
 

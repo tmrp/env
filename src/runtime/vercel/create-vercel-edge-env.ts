@@ -1,4 +1,9 @@
-import type { EnvKey, EnvKeys, EnvRecord, Options } from "../../lib/types.js";
+import type {
+  BaseOptions,
+  CreatorOptions,
+  EnvKeys,
+  EnvRecord,
+} from "../../lib/types.js";
 
 import { createRecordEnv } from "../record/create-record-env.js";
 
@@ -27,12 +32,15 @@ import { createRecordEnv } from "../record/create-record-env.js";
  *   `undefined` for unavailable values instead of throwing, such as during CI or
  *   build steps where runtime env vars are not present.
  * @returns A strongly typed object inferred from `envKeys`.
- * @throws When a configured value does not satisfy its schema, unless
- *   `options.skipValidation` is enabled.
+ * @throws When a schema or cross-variable rule fails, unless validation is skipped.
  */
 export function createVercelEdgeEnv<
   const TEnvKeys extends EnvKeys,
-  const TOptions extends Options<EnvKey<TEnvKeys>> | undefined = undefined,
->(envKeys: TEnvKeys, env: EnvRecord, options?: TOptions) {
+  const TOptions extends BaseOptions<TEnvKeys> = Record<never, never>,
+>(
+  envKeys: TEnvKeys,
+  env: EnvRecord,
+  options?: CreatorOptions<TEnvKeys, TOptions>
+) {
   return createRecordEnv(envKeys, env, options);
 }

@@ -1,4 +1,5 @@
 import type {
+  CreatorOptions,
   ElementOf,
   EnvForOptions,
   EnvKey,
@@ -66,8 +67,7 @@ type WithClientPrefix<TOptions> = Omit<TOptions, "clientPrefix"> & {
  *   without the `NEXT_PUBLIC_` prefix, such as `NODE_ENV`.
  * @returns A strongly typed object inferred from `envKeys`. Reading a
  *   server-only variable on the client throws.
- * @throws When a configured variable does not satisfy its schema, unless
- *   `options.skipValidation` is enabled.
+ * @throws When a schema or cross-variable rule fails, unless validation is skipped.
  */
 export function createNextEnv<
   const TEnvKeys extends EnvKeys,
@@ -75,14 +75,21 @@ export function createNextEnv<
 >(
   envKeys: TEnvKeys,
   clientEnv: ClientValues<TEnvKeys, TOptions>,
-  options?: TOptions
+  options?: CreatorOptions<
+    TEnvKeys,
+    TOptions,
+    EnvForOptions<TEnvKeys, WithClientPrefix<TOptions>>
+  >
 ): EnvForOptions<TEnvKeys, WithClientPrefix<TOptions>> {
-  return buildEnv(
+  return buildEnv<TEnvKeys, WithClientPrefix<TOptions>>(
     envKeys,
     (key) =>
       Object.hasOwn(clientEnv, key)
         ? readRecordEnv(key, clientEnv)
         : readNodeEnv(key),
-    { ...options, clientPrefix: CLIENT_PREFIX }
-  ) as EnvForOptions<TEnvKeys, WithClientPrefix<TOptions>>;
+    { ...options, clientPrefix: CLIENT_PREFIX } as CreatorOptions<
+      TEnvKeys,
+      WithClientPrefix<TOptions>
+    >
+  );
 }
